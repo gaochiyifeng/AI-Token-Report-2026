@@ -11,6 +11,7 @@ const props = defineProps<{
   makePage: (index: number) => FilmPage | undefined
   allowed: () => boolean
 }>()
+const emit = defineEmits<{ dialogChange: [active: boolean] }>()
 const illustration = useIllustration()
 const picker = ref<HTMLDialogElement>()
 const progress = ref(-1)
@@ -28,12 +29,15 @@ function clear() {
 }
 function close() {
   picker.value?.close()
+  emit('dialogChange', false)
   clear()
 }
 watch([() => props.report, () => props.edition], close, { flush: 'sync' })
 onBeforeUnmount(close)
 function open() {
-  if (props.allowed()) picker.value?.showModal()
+  if (!props.allowed() || !picker.value) return
+  picker.value.showModal()
+  emit('dialogChange', true)
 }
 function save() {
   if (!props.allowed()) return close()

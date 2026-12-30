@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	version    = "2.1.0"
-	majorMinor = 2<<16 | 1
+	version    = "2.2.0"
+	majorMinor = 2<<16 | 2
 	patchBuild = 0
 	language   = 0x0804 // Simplified Chinese
 	codePage   = 1200   // UTF-16
@@ -64,11 +64,11 @@ func versionInfo() []byte {
 		return block(key, 1, pack(utf16.Encode([]rune(value+"\x00"))))
 	}
 	table := block(fmt.Sprintf("%04X%04X", language, codePage), 1, nil,
-		text("FileDescription", "星海来信 · 数据助手"),
+		text("FileDescription", "AI Token Report"),
 		text("FileVersion", version),
-		text("InternalName", "Starletter"),
-		text("OriginalFilename", "Starletter-2026.exe"),
-		text("ProductName", "星海来信"),
+		text("InternalName", "AI-Token-Report"),
+		text("OriginalFilename", "AI-Token-Report.exe"),
+		text("ProductName", "AI Token Report"),
 		text("ProductVersion", version))
 	translation := block("Translation", 0, pack(uint16(language), uint16(codePage)))
 	return block("VS_VERSION_INFO", 0, fixed,

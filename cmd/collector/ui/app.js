@@ -19,14 +19,21 @@
   const compact = n => n >= 1e9 ? `${(n/1e9).toFixed(2)}B` : n >= 1e6 ? `${(n/1e6).toFixed(2)}M` : number(n);
   const yesterday = new Date(Date.now() - 16*3600000).toISOString().slice(0,10);
   const parts = {input: '普通输入', output: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入'};
-  const total = model => Object.keys(parts).reduce((sum, key) => sum + (model[key] || 0), 0);
+  const total = model => (model.input || 0) + (model.output || 0) + (model.cacheRead || 0) + (model.cacheWrite || 0);
   const dates = (from, to) => from === to ? from : `${from} 至 ${to}`;
   const steps = ['start', 'preview', 'pair', 'result'];
   const pageSize = 20;
   const excluded = new Set();
-  const inScope = () => scan.sessions.filter(s => (!$('day').value || s.from === $('day').value) &&
-    (!$('source').value || s.client === $('source').value));
-  const selection = () => inScope().filter(s => !excluded.has(s.id));
+  let scopeCache;
+  function inScope() {
+    const day = $('day').value, source = $('source').value, sessions = scan.sessions;
+    if (scopeCache?.sessions !== sessions || scopeCache.day !== day || scopeCache.source !== source) {
+      const rows = !day && !source ? sessions : sessions.filter(s => (!day || s.from === day) && (!source || s.client === source));
+      scopeCache = {sessions, day, source, rows};
+    }
+    return scopeCache.rows;
+  }
+  const selection = () => excluded.size ? inScope().filter(s => !excluded.has(s.id)) : inScope();
   let key = location.hash.slice(1);
   history.replaceState(null, '', location.pathname);
   let config, scan, page = 0, busy = false, amount = 0, bound = false;
@@ -213,9 +220,13 @@
       const result = await local(action, {clients: selected}, body);
       if (body) selected.unshift('magpie_daily');
       overrides.clear();
-      result.sessions = (result.sessions || []).map(s => ({
-        ...s, models: s.models || [], tokens: (s.models || []).reduce((sum, m) => sum + total(m), 0),
-      })).sort((a, b) => b.to.localeCompare(a.to) || a.id.localeCompare(b.id));
+      // The local preview already returns days in descending order.
+      result.sessions ||= [];
+      scopeCache = undefined;
+      for (const session of result.sessions) {
+        session.models ||= [];
+        session.tokens = session.models.reduce((sum, m) => sum + total(m), 0);
+      }
       scan = result;
       scan.clients = selected;
       $('source').replaceChildren(new Option('全部来源',''), ...selected.map(c=>new Option(clients[c],c)));
@@ -263,8 +274,9 @@
     }
     if (!scan.sessions.length) box.append(el('p', `未找到 ${config.year} 年可统计的记录。请检查客户端选择和本机日志。`, 'warning'));
     (scan.warnings || []).forEach(msg => box.append(el('p', msg, 'warning')));
+    const sources = new Set(scan.sessions.map(s => s.client));
     for (const id of scan.clients) {
-      if (!scan.sessions.some(s=>s.client===id) && !x.bySource?.[id]) box.append(el('p', `${clients[id]} · 未找到可计数的本地用量，无法据此判断实际使用量。`, 'warning'));
+      if (!sources.has(id) && !x.bySource?.[id]) box.append(el('p', `${clients[id]} · 未找到可计数的本地用量，无法据此判断实际使用量。`, 'warning'));
     }
   }
 
@@ -389,8 +401,10 @@
       cards.append(block);
     }
     text('measure', scope ? `${clients[scope]} · 所选用量` : '所选来源合计');
-    let from, to;
+    const fields = Object.keys(sums), activeDays = new Set();
+    let from, to, records = 0;
     for (const s of chosen) {
+      activeDays.add(s.from);
       if (!from || s.from < from) from = s.from;
       if (!to || s.to > to) to = s.to;
       const name = clients[s.client] || s.client;
@@ -400,7 +414,8 @@
         map.set(label,(map.get(label)||0)+s.tokens);
       }
       for (const m of s.models) {
-        for (const key of Object.keys(sums)) sums[key] += m[key] || 0;
+        records += m.records;
+        for (const key of fields) sums[key] += m[key] || 0;
         const model = !m.model || m.model==='unknown' ? overrides.get(s.hint?.key)||'未公开型号' : m.model;
         byModel.set(model, (byModel.get(model) || 0) + total(m));
       }
@@ -409,8 +424,8 @@
     text('period', from ? `${dates(from, to)}（北京时间）` : `${day || config.year} · 当前范围未选中可统计的记录`);
     text('total', number(amount));
     $('total').classList.toggle('large-value', number(amount).length > 13);
-    text('selected', `已选 ${number(chosen.length)} / ${number(inScope().length)} 组 · ${number(sums.requests)} 次调用 · 活跃 ${new Set(chosen.map(s => s.from)).size} 天`);
-    $('limit').hidden = chosen.reduce((n,s)=>n+s.models.reduce((k,m)=>k+m.records,0),0) <= 250000;
+    text('selected', `已选 ${number(chosen.length)} / ${number(inScope().length)} 组 · ${number(sums.requests)} 次调用 · 活跃 ${activeDays.size} 天`);
+    $('limit').hidden = records <= 250000;
     $('continue').disabled = !amount || !$('limit').hidden;
     $('watch-report').disabled = !amount;
     renderComposition(sums);
@@ -426,9 +441,8 @@
     const rows=inScope();
     return q ? rows.filter(s => s.id.toLowerCase().includes(q)) : rows;
   }
-  function updateAll() {
-    const rows = filtered();
-    const count = rows.filter(s => !excluded.has(s.id)).length;
+  function updateAll(rows) {
+    const count = excluded.size ? rows.reduce((n, s) => n + Number(!excluded.has(s.id)), 0) : rows.length;
     $('all-sessions').checked = !!count && count === rows.length;
     $('all-sessions').indeterminate = !!count && count < rows.length;
     $('all-sessions').disabled = !rows.length;
@@ -446,7 +460,7 @@
       input.addEventListener('change', () => {
         if (input.checked) excluded.delete(s.id);
         else excluded.add(s.id);
-        updateAll();
+        updateAll(rows);
         renderStats();
       });
       label.prepend(input);
@@ -455,14 +469,15 @@
       tr.append(td, el('td', title), el('td', dates(s.from, s.to)), el('td', number(s.tokens), 'num'));
       body.append(tr);
     }
-    updateAll();
+    updateAll(rows);
     $('prev').disabled = page === 0;
     $('next').disabled = page + 1 >= pages;
     text('page', pages ? `${page + 1} / ${pages} 页 · 共 ${number(rows.length)} 个` : '没有匹配的会话');
   }
   $('all-sessions').addEventListener('change', () => {
+    const checked = $('all-sessions').checked;
     for (const s of filtered()) {
-      if ($('all-sessions').checked) excluded.delete(s.id);
+      if (checked) excluded.delete(s.id);
       else excluded.add(s.id);
     }
     renderRows();
@@ -545,88 +560,157 @@
     });
   });
 
-  let viewing, closingViewer;
-  function stopViewing() {
-    if (!viewing) return closingViewer;
-    clearTimeout(viewing.timer);
-    clearTimeout(viewing.poll);
-    viewing.switcher?.remove();
-    viewing = undefined;
-    $('screen').replaceChildren();
-    if ($('cinema').open) $('cinema').close();
-    closingViewer = local('stop-viewer').catch(() => {});
-    $('watch-report').focus();
-    return closingViewer;
+  // Keep local requests in order even if the viewer is closed and reopened
+  // while its report is being calculated. Media transfers run independently.
+  let viewing, viewerQueue = Promise.resolve();
+  function enqueue(current, work) {
+    viewerQueue = viewerQueue.then(async () => {
+      if (viewing !== current) return;
+      try { await work(); }
+      catch (error) {
+        if (viewing !== current) return;
+        if (current.switcher) setSwitch(current, false);
+        else showFailure(current, error.message);
+      }
+    });
   }
-  async function updateMediaStatus(current) {
-    if (current !== viewing) return;
-    const status = await local('viewer-status').catch(() => null);
-    if (current !== viewing) return;
+  function stopViewing() {
+    if (!viewing) return;
+    const current = viewing;
+    viewing = undefined;
+    clearTimeout(current.timer);
+    clearTimeout(current.poll);
+    current.switcher?.remove();
+    $('screen').replaceChildren();
+    $('preparing').hidden = true;
+    if ($('cinema').open) $('cinema').close();
+    if (current.started) viewerQueue = viewerQueue.then(() => local('stop-viewer')).catch(() => {});
+    $('watch-report').focus();
+  }
+  function showFailure(current, detail) {
+    clearTimeout(current.timer);
+    clearTimeout(current.poll);
+    current.frame = current.report = undefined;
+    $('screen').replaceChildren();
+    $('screen').hidden = true;
+    $('preparing').hidden = false;
+    $('preparing').classList.add('failed');
+    $('choose-sky').disabled = false;
+    $('retry-motion').hidden = false;
+    text('prep-title', '加载未完成');
+    text('prep-detail', detail || '请检查网络后重试，已校验的素材会保留。');
+  }
+  function setSwitch(current, ready) {
     const button = current.switcher;
-    if (status?.loading && !status.ready) {
-      current.poll = setTimeout(() => updateMediaStatus(current), 1200);
-      return;
-    }
-    button.textContent = status?.ready ? '切换动画版' : '重试加载动画';
+    button.textContent = ready ? '切换动画版' : '重试加载动画';
     button.disabled = false;
     button.title = '从头播放动画版';
   }
+  function prepare(current) {
+    $('preparing').classList.remove('failed');
+    $('retry-motion').hidden = true;
+    $('choose-sky').disabled = false;
+    text('prep-title', '正在加载动画版');
+    text('prep-detail', '准备好后自动打开。也可以先看星空版，稍后手动切换。');
+    pollMedia(current, true);
+  }
+  function pollMedia(current, start = false) {
+    enqueue(current, async () => {
+      const status = await local('viewer-status', start ? {start:true} : {});
+      if (current !== viewing || current.opening) return;
+      if (current.switcher) {
+        if (status.ready || !status.loading) return setSwitch(current, status.ready);
+      } else {
+        const bar = $('media-progress');
+        bar.max = status.total;
+        bar.value = status.verified;
+        text('media-count', `已校验 ${status.verified} / ${status.total} 份素材`);
+        if (status.ready) return startPlayer(current, false);
+        if (!status.loading) return showFailure(current);
+      }
+      current.poll = setTimeout(() => pollMedia(current), current.switcher ? 1200 : 400);
+    });
+  }
+  function startPlayer(current, offline) {
+    if (!current || current.opening || current.frame) return;
+    current.opening = true;
+    clearTimeout(current.poll);
+    $('choose-sky').disabled = true;
+    $('retry-motion').hidden = true;
+    text('prep-title', offline ? '正在打开星空版' : '正在打开动画版');
+    text('prep-detail', '正在本机汇总所选记录。');
+    enqueue(current, async () => {
+      current.started = true;
+      try {
+        const result = await local('report', {sessions:selection().map(s=>s.id), offline});
+        if (current !== viewing) return;
+        const {origin,report} = result;
+        if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || origin===location.origin || !report || report.totals?.tokens !== amount || result.offline !== offline) {
+          throw new Error('本机报告与预览不一致，请重新扫描。');
+        }
+        const frame = el('iframe');
+        frame.id='viewer';
+        frame.title='星海来信 · 本机年度报告';
+        frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads');
+        frame.setAttribute('allow','autoplay');
+        frame.referrerPolicy='no-referrer';
+        frame.src=origin+'/';
+        Object.assign(current, {frame,origin,report,offline});
+        current.timer = setTimeout(() => {
+          if (viewing === current && current.frame === frame) showFailure(current, '播放器未能启动，请重试。');
+        },15000);
+        $('screen').hidden = false;
+        $('screen').replaceChildren(frame);
+      } finally { current.opening = false; }
+    });
+  }
   $('cinema').addEventListener('cancel', event => { event.preventDefault(); stopViewing(); });
   window.addEventListener('message', event => {
-    if (!viewing || event.source !== viewing.frame.contentWindow || event.origin !== viewing.origin) return;
+    const current = viewing;
+    if (!current?.frame || event.source !== current.frame.contentWindow || event.origin !== current.origin) return;
     if (event.data === 'starletter:close') return stopViewing();
-    if (event.data === 'starletter:ready' && viewing.report) {
-      event.source.postMessage({type:'starletter:report', report:viewing.report, offline:viewing.offline}, viewing.origin);
-      viewing.report = undefined;
+    if (event.data === 'starletter:ready' && current.report) {
+      event.source.postMessage({type:'starletter:report', report:current.report, offline:current.offline}, current.origin);
+      current.report = undefined;
     }
-    if (event.data === 'starletter:playing') {
-      clearTimeout(viewing.timer);
-      viewing.frame.focus();
-    }
-  });
-  async function openViewer() {
-    await closingViewer;
-    const {origin,report,offline} = await local('report', {sessions:selection().map(s=>s.id)});
-    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || origin===location.origin || !report || report.totals.tokens !== amount) {
-      await local('stop-viewer').catch(() => {});
-      throw new Error('本机报告与预览不一致，请重新扫描。');
-    }
-    const frame = el('iframe');
-    frame.id='viewer';
-    frame.title='星海来信 · 本机年度报告';
-    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads');
-    frame.setAttribute('allow','autoplay');
-    frame.referrerPolicy='no-referrer';
-    frame.src=origin+'/';
-    viewing={frame,origin,report,offline:!!offline,timer:setTimeout(()=>{
-      stopViewing();
-      text('notice','播放器未能启动，请重新打开年报。');
-      $('notice').hidden=false;
-      $('notice').scrollIntoView({block:'nearest'});
-    },8000)};
-    $('screen').replaceChildren(frame);
-    if (offline) {
+    if (event.data === 'starletter:playing' && !current.playing) {
+      current.playing = true;
+      clearTimeout(current.timer);
+      $('preparing').hidden = true;
+      current.frame.focus();
+      if (!current.offline) return;
       const button = el('button', '正在准备动画…', 'switch-motion');
+      button.id = 'switch-motion';
       button.type = 'button';
       button.disabled = true;
       button.setAttribute('aria-live', 'polite');
-      button.addEventListener('click', () => run('正在切换动画版…', async () => {
-        await stopViewing();
-        await openViewer();
-      }));
-      viewing.switcher = button;
+      button.addEventListener('click', () => { stopViewing(); openViewer(); });
+      current.switcher = button;
       $('cinema').append(button);
-      void updateMediaStatus(viewing);
+      pollMedia(current);
     }
+  });
+  function openViewer() {
+    if (viewing || busy || !amount) return;
+    const current = viewing = {};
+    $('notice').hidden = true;
+    $('screen').hidden = true;
+    $('preparing').hidden = false;
+    $('media-progress').removeAttribute('value');
+    text('media-count', '正在连接素材库…');
+    prepare(current);
     $('cinema').showModal();
   }
-  $('watch-report').addEventListener('click', () => run('正在打开本机年报，离线时自动使用星空版…', openViewer));
+  $('watch-report').addEventListener('click', openViewer);
+  $('choose-sky').addEventListener('click', () => startPlayer(viewing, true));
+  $('retry-motion').addEventListener('click', () => prepare(viewing));
+  $('cancel-prep').addEventListener('click', stopViewing);
 
   $('quit').addEventListener('click', () => {
     run('正在退出本机助手…', async () => {
       await local('quit');
       key = '';
-      scan = null;
+      scan = scopeCache = null;
       excluded.clear();
       for (const id of steps) $(id).replaceChildren();
       $('quit').hidden = true;

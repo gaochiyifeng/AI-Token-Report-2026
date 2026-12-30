@@ -279,6 +279,15 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.aliases[in.Alias] = model
 		reply(map[string]string{"model": model})
 	case "/local/viewer-status":
+		var body struct {
+			Start bool `json:"start"`
+		}
+		if !read(&body) {
+			return
+		}
+		if body.Start {
+			a.media.prepare()
+		}
 		reply(a.media.status())
 	case "/local/stop-viewer":
 		a.stopViewer()
@@ -286,6 +295,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/local/report":
 		var body struct {
 			Sessions []string `json:"sessions"`
+			Offline  bool     `json:"offline"`
 		}
 		if !read(&body) {
 			return
@@ -295,7 +305,11 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "请重新选择要观看的记录。")
 			return
 		}
-		origin, err := a.startViewer(r.Context())
+		origin, err := a.startViewer(r.Context(), body.Offline)
+		if err == errViewerNotReady {
+			fail(w, 409, "动画素材尚未就绪，请继续加载或选择星空版。")
+			return
+		}
 		if err != nil {
 			fail(w, 502, "无法打开本机年报窗口，请重启助手再试。")
 			return

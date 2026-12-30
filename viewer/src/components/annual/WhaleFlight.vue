@@ -4,8 +4,12 @@ import { useIllustration } from './illustrations'
 
 const props = defineProps<{ paused: boolean }>()
 const illustration = useIllustration()
-watch(() => props.paused, restart)
+watch(() => props.paused, paused => {
+  if (paused) cancelAnimationFrame(frame)
+  else restart()
+})
 
+const sea = ref<HTMLDivElement>()
 const canvas = ref<HTMLCanvasElement>()
 const ready = ref(false)
 let ctx: CanvasRenderingContext2D
@@ -19,6 +23,8 @@ let visible = true
 let economical = false
 let width = 0
 let height = 0
+let size = 0
+let water = 0
 let frame = 0
 let last = 0
 let elapsed = 0
@@ -98,9 +104,6 @@ function spray(age: number, origin: number, front: boolean) {
 function paint() {
   const t = reduced.matches ? flight / 2 : elapsed % period
   const { x, y, tilt } = pose(t)
-  const mobile = compact.matches
-  const size = Math.min(width * (mobile ? .94 : .43), height * (mobile ? .73 : .755))
-  const water = height * .73
   // The belly crosses the surface before the end of the arc.
   const impact = (t + period - (flight - .51)) % period
   const pulse = (age: number) => Math.sin(Math.PI * Math.min(1, age / 1.85)) ** 2
@@ -147,6 +150,7 @@ function animate(now: number) {
     elapsed += Math.min(delta, 100) / 1000
     last = now
     paint()
+    if (reduced.matches) return
   }
   frame = requestAnimationFrame(animate)
 }
@@ -161,23 +165,42 @@ function restart() {
 
 function fit() {
   const el = canvas.value
-  if (!el) return
-  width = el.clientWidth
-  height = el.clientHeight
-  if (!width || !height) return restart()
-  const budget = economical ? 900000 : 2200000
+  const plane = sea.value
+  if (!el || !plane) return
+  const w = plane.clientWidth
+  const h = plane.clientHeight
+  if (!w || !h) {
+    width = height = 0
+    return restart()
+  }
+  // Keep the sea full bleed. The rider is clipped at ±1 whale width and
+  // the widest ripple ends .99 widths from centre, .12 below the surface.
+  const mobile = compact.matches
+  size = Math.min(w * (mobile ? .94 : .43), h * (mobile ? .73 : .755))
+  const top = Math.max(0, Math.floor(h * .73 - size * 1.1))
+  width = Math.min(w, Math.ceil(size * 2.04))
+  height = Math.min(h, Math.ceil(h * .73 + size * .15)) - top
+  water = h * .73 - top
+  el.style.left = `${(w - width) / 2}px`
+  el.style.top = `${top}px`
+  el.style.width = `${width}px`
+  el.style.height = `${height}px`
+  const budget = economical ? 700000 : 1500000
   const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(budget / (width * height)))
-  el.width = Math.round(width * dpr)
-  el.height = Math.round(height * dpr)
+  const pixelsX = Math.max(1, Math.round(width * dpr))
+  const pixelsY = Math.max(1, Math.round(height * dpr))
+  if (el.width !== pixelsX) el.width = pixelsX
+  if (el.height !== pixelsY) el.height = pixelsY
   ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0)
-  if (!economical && dpr < 1.5) ctx.imageSmoothingQuality = 'medium'
+  ctx.imageSmoothingQuality = !economical && dpr < 1.5 ? 'medium' : 'low'
   restart()
 }
 
 onMounted(async () => {
   const el = canvas.value
+  const plane = sea.value
   const context = el?.getContext('2d')
-  if (!el || !context) return
+  if (!el || !plane || !context) return
   ctx = context
   const layers = ['rider', 'foam', 'sea'].map(name => {
     const img = new Image()
@@ -196,15 +219,16 @@ onMounted(async () => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   compact = window.matchMedia('(max-width:800px), (max-aspect-ratio:1/1)')
   reduced.addEventListener('change', restart)
-  compact.addEventListener('change', restart)
+  compact.addEventListener('change', fit)
   document.addEventListener('visibilitychange', restart)
   resize = new ResizeObserver(fit)
-  resize.observe(el)
+  resize.observe(plane)
   visibility = new IntersectionObserver(([entry]) => {
+    if (visible === entry.isIntersecting) return
     visible = entry.isIntersecting
     restart()
   })
-  visibility.observe(el)
+  visibility.observe(plane)
   fit()
   ready.value = true
 })
@@ -214,19 +238,21 @@ onBeforeUnmount(() => {
   resize?.disconnect()
   visibility?.disconnect()
   reduced?.removeEventListener('change', restart)
-  compact?.removeEventListener('change', restart)
+  compact?.removeEventListener('change', fit)
   document.removeEventListener('visibilitychange', restart)
 })
 </script>
 
 <template>
   <div class="whale-flight" aria-hidden="true" :style="{ backgroundImage: `url(${illustration('deepseek')})` }">
-    <canvas ref="canvas" :class="{ ready }" :style="{ backgroundImage: `url(${illustration('whale-sea')})` }" />
+    <div ref="sea" class="sea" :class="{ ready }" :style="{ backgroundImage: `url(${illustration('whale-sea')})` }">
+      <canvas ref="canvas" :class="{ ready }" />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.whale-flight, canvas {
+.whale-flight, .sea {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -234,16 +260,17 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .whale-flight { background: #051034 72% center / cover; }
-canvas {
+canvas { position: absolute; }
+.sea {
   opacity: 0;
   background: #071738 18.8% 65% / cover;
   transition: opacity .45s ease;
 }
-canvas.ready { opacity: 1; }
+.sea.ready { opacity: 1; }
 @media (max-width: 800px), (max-aspect-ratio: 1/1) {
-  canvas { background-position-x: max(100%, calc(18.8% - 9vw)); }
+  .sea { background-position-x: max(100%, calc(18.8% - 9vw)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  canvas { transition: none; }
+  .sea { transition: none; }
 }
 </style>

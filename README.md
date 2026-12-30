@@ -1,16 +1,18 @@
-# AI Token 年度总结 2026 · 星海来信
+# AI Token Report · 2026 年度总结
 
 <img src="cmd/collector/ui/host.png" alt="星海来信" width="72" height="72" align="right">
 
-**数据助手 2.1** 在本机整理多个 AI 工具的用量，汇成一封年度来信。看看今年最常用的模型、用量最高的一天，以及哪次凌晨调用留到了最后。
+**AI Token Report 2.2** 在本机整理多个 AI 工具的用量，汇成一封年度来信。看看今年最常用的模型、用量最高的一天，以及哪次凌晨调用留到了最后。
 
 **[下载 Windows x64 和 macOS 通用版](https://github.com/gaochiyifeng/AI-Token-Report-2026/releases/latest)**　·　[备用下载与校验](https://ccapis.xyz/annual-2026/download.html)
+
+本仓库包含桌面客户端、本机扫描与去重、CSV 导入、配对上传客户端，以及《星海来信》本机播放器和导出代码。网站后端、数据库、用户数据和在线音画素材不随源码分发。
 
 ## 三步看年报
 
 1. 打开助手，勾选本机软件或拖入多份 CSV。希望同时合并本机日志时，取消勾选「只统计所选 CSV」。
 2. 核对去重、型号和活跃天数。可以按来源或日期筛选，也可以排除不属于自己的记录。
-3. 点击「观看年度报告」。断网可看星空文字版、模型双圆盘、年度高光，还能保存横竖年卡。在线素材校验完成后可切换动画版，逐页保存带配音和字幕的视频。在片尾点「保存年卡」，可从站娘和 12 位 AI 伙伴中挑选卡面，在横竖版之间切换。换角色不会改变统计。两种本机导出均附带「✦ 星海来信 · ccapis.xyz」水印。
+3. 点击「观看年度报告」。默认等待动画版，进度条显示已校验的素材数。加载失败时可以重试，已校验的素材会保留到本次退出。点「先看星空版」可离线查看模型双圆盘、年度高光和横竖年卡。动画准备好后可以手动切换，逐页保存带配音和字幕的视频。在片尾点「保存年卡」，可从站娘和 12 位 AI 伙伴中挑选卡面，在横竖版之间切换。换角色不会改变统计。两种本机导出均附带「✦ 星海来信 · ccapis.xyz」水印。
 
 本机使用无需账号、付费额度或模型调用。网站配对上传是可选功能。登录网站可下载无水印年卡和分页视频。发行包暂未签名或公证，macOS 版已验证两种架构，尚未完成真机测试。请核对发布页中的 SHA-256 校验值。
 
@@ -67,23 +69,23 @@ go test -count=1 ./...
 
 ### Windows x64 · PowerShell
 
-源码已包含 10 种尺寸的应用图标与 2.1.0 版本资源。`go build` 自动链接 `cmd/collector/rsrc_windows_amd64.syso`。如需换用自己的图标，替换 `branding/starletter.ico` 后运行 `go run ./tools/winres` 重新生成资源。
+源码已包含 10 种尺寸的应用图标与 2.2.0 版本资源。`go build` 自动链接 `cmd/collector/rsrc_windows_amd64.syso`。如需换用自己的图标，替换 `branding/starletter.ico` 后运行 `go run ./tools/winres` 重新生成资源。
 
 ```powershell
 go run ./tools/winres -check
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'
-go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -H=windowsgui' -o dist/Starletter-2026.exe ./cmd/collector
-go run ./tools/winres -check -exe dist/Starletter-2026.exe
-Get-FileHash -Algorithm SHA256 -LiteralPath dist/Starletter-2026.exe
+go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -H=windowsgui' -o dist/AI-Token-Report.exe ./cmd/collector
+go run ./tools/winres -check -exe dist/AI-Token-Report.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath dist/AI-Token-Report.exe
 ```
 
 ### macOS · 终端
 
 ```sh
-CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' -o dist/Starletter-2026 ./cmd/collector
-./dist/Starletter-2026
+CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' -o dist/AI-Token-Report ./cmd/collector
+./dist/AI-Token-Report
 ```
 
 同时打包 Intel 与 Apple 芯片的通用 `.app` 需要 Python 3。该命令也可在 Windows 上运行，按本机 Python 命令名调整。
@@ -92,7 +94,7 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' 
 python3 package_mac.py --go go
 ```
 
-产物为 `dist/Starletter-2026-macOS.zip`。打包脚本会将 `branding/starletter.icns` 放入应用的 `Contents/Resources` 目录。本地构建不包含发行者签名或公证。复现构建时，使用一致的 Go 版本、目标架构和构建参数。
+产物为 `dist/AI-Token-Report-macOS.zip`。打包脚本会将 `branding/starletter.icns` 放入应用的 `Contents/Resources` 目录。本地构建不包含发行者签名或公证。复现构建时，使用一致的 Go 版本、目标架构和构建参数。
 
 ## 目录和使用范围
 
@@ -109,4 +111,4 @@ python3 package_mac.py --go go
 
 应用图标、头像和品牌标识不属于 MIT 许可范围，包括 `branding/` 下的图标、`cmd/collector/ui/host.png` 和嵌入 `.syso` 的图标。网站及服务器代码、在线服务、名称、插画、视频、语音与音乐等也不在本许可范围内。
 
-如果觉得星海来信好用，欢迎在 [GitHub 上点一颗星 ⭐](https://github.com/gaochiyifeng/AI-Token-Report-2026)。谢谢你的支持！
+如果觉得 AI Token Report 好用，欢迎在 [GitHub 上点一颗星 ⭐](https://github.com/gaochiyifeng/AI-Token-Report-2026)。谢谢你的支持！

@@ -13,6 +13,13 @@ import (
 
 const hostID = "CCAPIS.Starletter.TokenReport.2026"
 
+// Windows COLORREF values are 0x00BBGGRR. Match the application header.
+const (
+	hostCaption = 0x00230e11 // #110e23
+	hostText    = 0x00fff3f6 // #f6f3ff
+	hostBorder  = 0x00502e3a // #3a2e50
+)
+
 var (
 	hostUser        = windows.NewLazySystemDLL("user32.dll")
 	hostDispatch    = hostUser.NewProc("DispatchMessageW")
@@ -22,6 +29,7 @@ var (
 	hostSend        = hostUser.NewProc("SendMessageW")
 	hostPost        = hostUser.NewProc("PostThreadMessageW")
 	hostSetPosition = hostUser.NewProc("SetWindowPos")
+	hostParameters  = hostUser.NewProc("SystemParametersInfoW")
 	hostCopy        = windows.NewLazySystemDLL("kernel32.dll").NewProc("RtlMoveMemory")
 	hostCallback    = windows.NewCallback(hostProc)
 	hostWindows     sync.Map // Only handles created here. State lives on the owner thread.
@@ -37,6 +45,35 @@ var (
 		return nil
 	})
 )
+
+func systemContrast() bool {
+	var contrast struct {
+		size, flags uint32
+		scheme      uintptr // Borrowed scheme name. Only the flags are needed.
+	}
+	contrast.size = uint32(unsafe.Sizeof(contrast))
+	ok, _, _ := hostParameters.Call(0x42, uintptr(contrast.size), uintptr(unsafe.Pointer(&contrast)), 0) // SPI_GETHIGHCONTRAST
+	return ok == 0 || contrast.flags&1 != 0
+}
+
+// Keep native caption buttons, snap layouts, hit testing and keyboard controls.
+// Older Windows releases ignore unsupported colors. Defer to the system palette
+// when the user enables a contrast theme, including while the app is open.
+func styleHost(hwnd uintptr) {
+	const defaultColor = 0xffffffff
+	dark, caption, text, border := uint32(1), uint32(hostCaption), uint32(hostText), uint32(hostBorder)
+	if systemContrast() {
+		dark, caption, text, border = 0, defaultColor, defaultColor, defaultColor
+	}
+	set := func(attribute, value uint32) error {
+		return windows.DwmSetWindowAttribute(windows.HWND(hwnd), attribute, unsafe.Pointer(&value), uint32(unsafe.Sizeof(value)))
+	}
+	_ = set(windows.DWMWA_USE_IMMERSIVE_DARK_MODE, dark)
+	if set(windows.DWMWA_CAPTION_COLOR, caption) == nil {
+		_ = set(windows.DWMWA_TEXT_COLOR, text)
+		_ = set(windows.DWMWA_BORDER_COLOR, border)
+	}
+}
 
 type hostClass struct {
 	size, style                      uint32
@@ -62,6 +99,9 @@ type hostWindow struct {
 	icons              map[int32]uintptr
 	work               windows.Rect
 	resize             func()
+	moved              func()
+	visibility         func(bool)
+	minimized          bool
 	closing, destroyed bool
 }
 
@@ -118,6 +158,10 @@ func hostProc(hwnd, msg, w, l uintptr) uintptr {
 	if value, ok := hostWindows.Load(hwnd); ok {
 		h := value.(*hostWindow)
 		switch msg {
+		case 0x031a, 0x001a: // WM_THEMECHANGED / WM_SETTINGCHANGE
+			if !h.closing {
+				styleHost(hwnd)
+			}
 		case 0x10, 2: // WM_CLOSE / WM_DESTROY
 			h.closing = true
 			if msg == 2 {
@@ -126,8 +170,22 @@ func hostProc(hwnd, msg, w, l uintptr) uintptr {
 			// Wake a GetMessage that dispatched a synchronous WM_CLOSE.
 			hostPost.Call(uintptr(windows.GetCurrentThreadId()), 0, 0, 0)
 			return 0
-		case 5, 3: // WM_SIZE / WM_MOVE
-			if h.resize != nil && !h.closing && (msg != 5 || w != 1) {
+		case 3: // WM_MOVE: a drag does not resize the client area.
+			if h.moved != nil && !h.closing && !h.minimized {
+				h.moved()
+			}
+			return 0
+		case 5: // WM_SIZE
+			if h.closing {
+				return 0
+			}
+			if minimized := w == 1; minimized != h.minimized {
+				h.minimized = minimized
+				if h.visibility != nil {
+					h.visibility(!minimized)
+				}
+			}
+			if h.resize != nil && !h.minimized {
 				h.resize()
 			}
 			return 0
@@ -239,11 +297,21 @@ func runHost(ctx context.Context, attach func(hwnd uintptr) (resize func(), clos
 	}
 	class.cursor, _, _ = hostUser.NewProc("LoadCursorW").Call(0, 32512)
 	class.size = uint32(unsafe.Sizeof(class))
+	// Exposed client edges during interactive resizing should not flash white.
+	// On successful registration Windows owns and releases the class brush.
+	gdi := windows.NewLazySystemDLL("gdi32.dll")
+	brush, _, _ := gdi.NewProc("CreateSolidBrush").Call(hostCaption)
+	if brush != 0 {
+		class.background = brush
+	}
 	if atom, _, err := hostUser.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class))); atom == 0 {
+		if brush != 0 {
+			gdi.NewProc("DeleteObject").Call(brush)
+		}
 		return err
 	}
 	defer hostUser.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(name)), h.module)
-	title := windows.StringToUTF16Ptr("AI Token 年度总结 2026 · 星海来信")
+	title := windows.StringToUTF16Ptr("AI Token Report")
 	const appWindow, overlappedClipChildren = 0x40000, 0x02cf0000
 	hwnd, _, err := hostUser.NewProc("CreateWindowExW").Call(appWindow, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)),
 		overlappedClipChildren, uintptr(box.Left), uintptr(box.Top), uintptr(box.Right-box.Left), uintptr(box.Bottom-box.Top), 0, 0, h.module, 0)
@@ -257,6 +325,7 @@ func runHost(ctx context.Context, attach func(hwnd uintptr) (resize func(), clos
 			hostUser.NewProc("DestroyWindow").Call(hwnd)
 		}
 	}()
+	styleHost(hwnd)
 	h.setIcons(hwnd)
 	resize, closeView, err := attach(hwnd)
 	if closeView != nil {
@@ -269,7 +338,7 @@ func runHost(ctx context.Context, attach func(hwnd uintptr) (resize func(), clos
 		return err
 	}
 	h.resize = resize
-	defer func() { h.resize = nil }()
+	defer func() { h.resize, h.moved, h.visibility = nil, nil, nil }()
 	if resize != nil {
 		resize()
 	}

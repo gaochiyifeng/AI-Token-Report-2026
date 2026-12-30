@@ -51,6 +51,76 @@ func checkHostIcon(t *testing.T, hwnd, index uintptr, expected int32) {
 	}
 }
 
+func checkHostCaption(t *testing.T, hwnd uintptr) {
+	t.Helper()
+	var title [64]uint16
+	hostSend.Call(hwnd, 0x000d, uintptr(len(title)), uintptr(unsafe.Pointer(&title[0]))) // WM_GETTEXT
+	if got := windows.UTF16ToString(title[:]); got != "AI Token Report" {
+		t.Fatalf("unexpected window title %q", got)
+	}
+	const required = 0x00cf0000 // WS_OVERLAPPEDWINDOW
+	style, _, _ := hostUser.NewProc("GetWindowLongW").Call(hwnd, ^uintptr(15))
+	if style&required != required {
+		t.Fatalf("missing native frame or caption controls: %x", style)
+	}
+	if systemContrast() {
+		return
+	}
+	for attribute, want := range map[uint32]uint32{
+		windows.DWMWA_CAPTION_COLOR: hostCaption,
+		windows.DWMWA_TEXT_COLOR:    hostText,
+		windows.DWMWA_BORDER_COLOR:  hostBorder,
+	} {
+		var got uint32
+		err := windows.DwmGetWindowAttribute(windows.HWND(hwnd), attribute, unsafe.Pointer(&got), uint32(unsafe.Sizeof(got)))
+		if err == nil && got != want {
+			t.Errorf("DWM attribute %d: got %#x, expected %#x", attribute, got, want)
+		}
+	}
+}
+
+func TestHostMoveAndVisibility(t *testing.T) {
+	if runtime.GOARCH != "amd64" {
+		t.Skip("Windows application resources target amd64")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var events string
+	err := runHost(ctx, func(hwnd uintptr) (func(), func(), error) {
+		value, ok := hostWindows.Load(hwnd)
+		if !ok {
+			t.Fatal("host is not registered")
+		}
+		h := value.(*hostWindow)
+		h.moved = func() { events += "move " }
+		h.visibility = func(visible bool) {
+			if visible {
+				events += "show "
+			} else {
+				events += "hide "
+			}
+		}
+		post := hostUser.NewProc("PostMessageW")
+		for _, m := range [][2]uintptr{
+			{3, 0}, {3, 0}, // Moving does not resize the WebView.
+			{5, 1}, {5, 1}, {3, 0}, // Repeated minimize and move while hidden.
+			{5, 0}, {5, 2}, // Restore, then maximize.
+			{0x10, 0},
+		} {
+			if ok, _, err := post.Call(hwnd, m[0], m[1], 0); ok == 0 {
+				t.Fatal(err)
+			}
+		}
+		return func() { events += "resize " }, nil, nil
+	}, false)
+	if err != nil || ctx.Err() != nil {
+		t.Fatalf("host error %v, context %v", err, ctx.Err())
+	}
+	if want := "resize move move hide show resize resize "; events != want {
+		t.Fatalf("host events %q, want %q", events, want)
+	}
+}
+
 func TestHostHiddenLifecycle(t *testing.T) {
 	if runtime.GOARCH != "amd64" {
 		t.Skip("Windows application resources target amd64")
@@ -78,6 +148,9 @@ func TestHostHiddenLifecycle(t *testing.T) {
 				if windows.UTF16PtrToString(id) != hostID {
 					t.Fatal("wrong taskbar app ID")
 				}
+				checkHostCaption(t, hwnd)
+				hostSend.Call(hwnd, 0x031a, 0, 0)
+				checkHostCaption(t, hwnd)
 				suggested := windows.Rect{Left: 10, Top: 10, Right: 1010, Bottom: 710}
 				hostSend.Call(hwnd, 0x2e0, 144|(144<<16), uintptr(unsafe.Pointer(&suggested)))
 				checkHostIcon(t, hwnd, 0, 24)

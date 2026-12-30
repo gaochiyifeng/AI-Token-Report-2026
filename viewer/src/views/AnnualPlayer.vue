@@ -90,6 +90,9 @@ const fading = computed(() => continuous.value && playing.value && elapsed.value
 const id = computed(() => scene.value?.id ?? 'open')
 const buffering = ref(false)
 const paused = computed(() => buffering.value || (!playing.value && !pageDone.value && !['open', 'end'].includes(id.value)))
+const backgrounded = ref(document.hidden)
+const filmDialogOpen = ref(false)
+const effectsPaused = computed(() => paused.value || pageDone.value || backgrounded.value || cardActive.value || filmDialogOpen.value)
 const playLabel = computed(() => playing.value ? '暂停播放' : pageDone.value ? '重播本页' :
   id.value === 'end' ? '从头播放' : id.value === 'open' ? '开始播放' : '继续播放')
 const family = computed(() => scene.value?.family)
@@ -287,6 +290,7 @@ watch(scene, chapter => {
   }
 })
 function visibility() {
+  backgrounded.value = document.hidden
   if (document.hidden) pause()
 }
 function keys(event: KeyboardEvent) {
@@ -332,8 +336,8 @@ onBeforeUnmount(() => {
   <main class="annual-view" :class="{ offline }" :data-scene="id" :data-side="side" :data-playing="playing" :data-paused="paused"
     :data-wish="wish" :data-rest="pageDone" :data-continuous="continuous"
     :style="{ '--accent': scene?.color ?? '#dfbcff' }" lang="zh-CN">
-    <LetterStage v-if="!offline" :chapter="scene" :side="side" :paused="paused" :launch="launch" />
-    <StarDust :scene="id" :color="scene?.color ?? '#dfbcff'" :paused="paused" />
+    <LetterStage v-if="!offline" :chapter="scene" :side="side" :paused="effectsPaused" :launch="launch" />
+    <StarDust :scene="id" :color="scene?.color ?? '#dfbcff'" :paused="effectsPaused" />
     <video v-if="!offline && report && (id === 'open' || id === 'arrival') && !reduce.matches" ref="film" class="arrival-film"
       :class="{ shown: id === 'arrival' && filmReady }" preload="auto" muted playsinline disablepictureinpicture
       src="/annual-2026/arrival.mp4" aria-hidden="true" @canplay="syncFilm" @timeupdate="syncFilm" />
@@ -448,7 +452,7 @@ onBeforeUnmount(() => {
             <b>{{ actor.name }}</b> {{ ending.cues[i].text }}
           </p>
         </div>
-        <FinaleCast v-else-if="id === 'finale'" :sequence="ending" :time="elapsed" :playing="!paused" />
+        <FinaleCast v-else-if="id === 'finale'" :sequence="ending" :time="elapsed" :playing="!effectsPaused" />
         <div v-else class="closing">
           <p class="kicker">2026 · 本机篇 · 尾声</p>
           <h1>明年，星海再见。</h1>
@@ -458,7 +462,7 @@ onBeforeUnmount(() => {
           <div class="actions">
             <button class="gold" type="button" @click="openCard">保存年卡</button>
             <PageVideo v-if="!offline" :report="report" :pages="pages" edition="本机篇"
-              :make-page="snapshotPage" :allowed="canSavePage" />
+              :make-page="snapshotPage" :allowed="canSavePage" @dialog-change="filmDialogOpen = $event" />
             <button class="soft-btn" type="button" @click="move(1, true)">重播</button>
             <button class="soft-btn" type="button" @click="move(position - 1, true)">再看合影</button>
           </div>

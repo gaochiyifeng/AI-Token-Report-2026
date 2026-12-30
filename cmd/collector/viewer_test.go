@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	ai "ccapis.xyz/starletter/internal/annualimport"
 )
 
 type staticRoundTrip func(*http.Request) (*http.Response, error)
@@ -22,7 +25,13 @@ func TestPlayerIsolationAndIntegrity(t *testing.T) {
 	for _, r := range []struct {
 		method, path string
 		status       int
-	}{{"GET", "/", 200}, {"GET", "/annual-2026/arrival.mp4", 206}, {"GET", "/local/config", 404}, {"POST", "/local/scan", 403}, {"GET", "/annual-2026/Starletter-2026.exe", 404}} {
+	}{
+		{"GET", "/", 200}, {"GET", "/annual-2026/arrival.mp4", 206},
+		{"GET", "/local/config", 404}, {"POST", "/local/scan", 403},
+		{"GET", "/local/viewer-status", 404}, {"POST", "/local/viewer-status", 403},
+		{"GET", "/annual-2026/AI-Token-Report.exe", 404},
+		{"GET", "/annual-2026/Starletter-2026.exe", 404},
+	} {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(r.method, "http://"+v.host+r.path, nil)
 		req.Header.Set("Range", "bytes=1-2")
@@ -94,6 +103,130 @@ func useFixtureMedia(t *testing.T, transport staticRoundTrip) {
 	t.Cleanup(func() { client.Transport, viewerFiles = old, manifest })
 }
 
+func waitForMedia(t *testing.T, m *viewerMedia, expected mediaStatus) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		got := m.status()
+		if got == expected {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("media status: got %+v, want %+v", got, expected)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestViewerLocalStatusAndPlayback(t *testing.T) {
+	var requests atomic.Int32
+	useFixtureMedia(t, func(r *http.Request) (*http.Response, error) {
+		if requests.Add(1) == 1 {
+			return nil, rejected
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("fixture")), ContentLength: 7}, nil
+	})
+	a := &app{host: "127.0.0.1:12345", key: random(32), events: map[string][]ai.Event{
+		"chosen": {{Client: "codex", Model: "gpt-5", At: "2026-01-01T00:00:00Z", Input: 120}},
+	}}
+	defer a.stopViewer()
+	start := map[string]bool{"start": true}
+	report := map[string]any{"sessions": []string{"chosen"}}
+	status := func(body any, expected mediaStatus) {
+		t.Helper()
+		raw := local(t, a, "viewer-status", body, 200)
+		var got mediaStatus
+		var fields map[string]any
+		if json.Unmarshal([]byte(raw), &got) != nil || got != expected ||
+			json.Unmarshal([]byte(raw), &fields) != nil || len(fields) != 5 {
+			t.Fatalf("unexpected status %s, want %+v", raw, expected)
+		}
+	}
+	for _, h := range []struct{ origin, key string }{
+		{"null", a.key}, {"https://example.invalid", a.key}, {"http://" + a.host, "wrong"},
+	} {
+		req := httptest.NewRequest("POST", "http://"+a.host+"/local/viewer-status", strings.NewReader(`{"start":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", h.origin)
+		req.Header.Set("X-Local-Key", h.key)
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Fatal("untrusted caller could start a media download")
+		}
+	}
+	local(t, a, "viewer-status", map[string]any{"start": true, "path": "arbitrary"}, 400)
+	local(t, a, "viewer-status", map[string]string{"start": "true"}, 400)
+	local(t, a, "report", map[string]any{"sessions": []string{"chosen"}, "offline": "true"}, 400)
+	local(t, a, "report", map[string]any{"sessions": []string{"stale"}, "offline": true}, 400)
+	status(struct{}{}, mediaStatus{Total: 1})
+	local(t, a, "report", report, 409)
+	if a.viewer != nil || requests.Load() != 0 {
+		t.Fatal("automatic fallback or media download without a start action")
+	}
+	play := func(offline bool) {
+		t.Helper()
+		report["offline"] = offline
+		raw := local(t, a, "report", report, 200)
+		var response struct {
+			Offline *bool
+			Origin  string
+			Report  struct{ Totals struct{ Tokens int } }
+		}
+		if json.Unmarshal([]byte(raw), &response) != nil || response.Offline == nil || *response.Offline != offline ||
+			a.viewer == nil || a.viewer.offline != offline || response.Origin != "http://"+a.viewer.host ||
+			response.Report.Totals.Tokens != 120 || strings.Contains(raw, "chosen") {
+			t.Fatalf("unexpected playback response %s", raw)
+		}
+	}
+	local(t, a, "viewer-status", start, 200)
+	failed := mediaStatus{Failed: true, Total: 1}
+	waitForMedia(t, &a.media, failed)
+	status(struct{}{}, failed)
+	play(true)
+	textPlayer := a.viewer
+	report["offline"] = false
+	local(t, a, "report", report, 409)
+	if a.viewer != textPlayer || requests.Load() != 1 {
+		t.Fatal("a failed switch must preserve the selected player without implicit retries")
+	}
+	local(t, a, "viewer-status", start, 200)
+	ready := mediaStatus{Ready: true, Verified: 1, Total: 1}
+	waitForMedia(t, &a.media, ready)
+	status(struct{}{}, ready)
+	if a.viewer != textPlayer {
+		t.Fatal("download completion interrupted the chosen text player")
+	}
+	play(false)
+	local(t, a, "stop-viewer", struct{}{}, 200)
+	if a.viewer != nil {
+		t.Fatal("player not stopped")
+	}
+	status(start, ready)
+	play(false)
+	if requests.Load() != 2 {
+		t.Fatal("unexpected repeated media requests")
+	}
+}
+
+func TestViewerMediaLengthAndIntegrity(t *testing.T) {
+	var length int64
+	useFixtureMedia(t, func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("fixture")), ContentLength: length}, nil
+	})
+	for _, n := range []int64{-1, 6, 7, 8, 4<<20 + 1} {
+		length = n
+		data, err := downloadMedia(context.Background(), "/annual-2026/host.webp")
+		if n == -1 || n == 7 {
+			if err != nil || string(data) != "fixture" {
+				t.Fatalf("rejected correct content, length %d", n)
+			}
+		} else if err == nil || data != nil {
+			t.Fatalf("accepted invalid length %d", n)
+		}
+	}
+}
+
 func TestViewerOfflineRetryAndMemoryReuse(t *testing.T) {
 	var requests atomic.Int32
 	useFixtureMedia(t, func(r *http.Request) (*http.Response, error) {
@@ -110,76 +243,163 @@ func TestViewerOfflineRetryAndMemoryReuse(t *testing.T) {
 	})
 	a := &app{host: "127.0.0.1:12345"}
 	defer a.stopViewer()
-	for _, offline := range []bool{true, true, false, false} {
-		origin, err := a.startViewer(context.Background())
-		if err != nil || !strings.HasPrefix(origin, "http://127.0.0.1:") || a.viewer.offline != offline {
-			t.Fatalf("unexpected fallback state: %v %v", err, offline)
+	waitForMedia(t, &a.media, mediaStatus{Total: 1})
+	if _, err := a.startViewer(context.Background(), true); err != nil || !a.viewer.offline || requests.Load() != 0 {
+		t.Fatal("explicit offline viewing must not start a download")
+	}
+	for range 2 {
+		a.media.prepare()
+		waitForMedia(t, &a.media, mediaStatus{Total: 1, Failed: true})
+		if _, err := a.startViewer(context.Background(), false); err != errViewerNotReady || !a.viewer.offline || len(a.viewer.files) > 0 {
+			t.Fatal("failed animation attempt must not interrupt the offline player")
 		}
-		if ready := a.media.status()["ready"]; ready == offline {
-			t.Fatal("inconsistent cache readiness")
-		}
-		if offline && len(a.viewer.files) != 0 {
-			t.Fatal("incomplete media visible")
+	}
+	for range 2 {
+		a.media.prepare()
+		waitForMedia(t, &a.media, mediaStatus{Total: 1, Verified: 1, Ready: true})
+		origin, err := a.startViewer(context.Background(), false)
+		if err != nil || !strings.HasPrefix(origin, "http://127.0.0.1:") || a.viewer.offline || len(a.viewer.files) != 1 {
+			t.Fatal("a complete manifest should open the animation player")
 		}
 		a.stopViewer()
+	}
+	if _, err := a.startViewer(context.Background(), true); err != nil || !a.viewer.offline || a.viewer.files != nil {
+		t.Fatal("honor a text-only selection even if all images are ready")
 	}
 	if requests.Load() != 3 {
 		t.Fatalf("warm cache fetched %d times", requests.Load())
 	}
 }
 
-func TestViewerSlowMediaReturnsEarlyAndFinishesInBackground(t *testing.T) {
+func TestViewerSlowMediaWaitsForExplicitChoice(t *testing.T) {
 	var requests atomic.Int32
 	proceed := make(chan struct{})
 	useFixtureMedia(t, func(r *http.Request) (*http.Response, error) {
 		requests.Add(1)
-		select {
-		case <-proceed:
-		case <-r.Context().Done():
-			return nil, r.Context().Err()
-		}
 		w := httptest.NewRecorder()
-		_, _ = io.WriteString(w, "fixture")
+		if r.URL.Path == "/annual-2026/arrival.mp4" {
+			select {
+			case <-proceed:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+			_, _ = io.WriteString(w, "movie")
+		} else {
+			_, _ = io.WriteString(w, "fixture")
+		}
 		return w.Result(), nil
 	})
-	var m viewerMedia
+	viewerFiles["/annual-2026/arrival.mp4"] = fmt.Sprintf("%x", sha256.Sum256([]byte("movie")))
+	a := &app{host: "127.0.0.1:12345"}
+	defer a.stopViewer()
+	defer func() {
+		close(proceed)
+		waitForMedia(t, &a.media, mediaStatus{Total: 2, Verified: 2, Ready: true})
+		if requests.Load() != 2 || a.viewer == nil || !a.viewer.offline {
+			t.Error("duplicate request or unrequested automatic mode switch")
+		}
+	}()
 	start := time.Now()
-	for range 2 {
-		if m.load(context.Background(), 15*time.Millisecond) != nil || !m.status()["loading"] {
-			t.Error("slow network should use the local-only player")
+	for range 10 {
+		a.media.prepare()
+		waitForMedia(t, &a.media, mediaStatus{Total: 2, Verified: 1, Loading: true})
+		if _, err := a.startViewer(context.Background(), false); err != errViewerNotReady || a.viewer != nil {
+			t.Fatal("slow network should wait without starting the text player")
 		}
 	}
-	close(proceed)
+	if _, err := a.startViewer(context.Background(), true); err != nil || !a.viewer.offline || len(a.viewer.files) != 0 {
+		t.Fatal("offline action must be immediate and cannot expose partial files")
+	}
 	if time.Since(start) > time.Second {
 		t.Error("blocked on slow assets")
-	}
-	if got := m.load(context.Background(), time.Second); string(got["/annual-2026/host.webp"]) != "fixture" || requests.Load() != 1 {
-		t.Fatalf("unexpected cache after background completion: %v %d", got, requests.Load())
 	}
 }
 
 func TestViewerPartialCacheNeverExposed(t *testing.T) {
 	const host = "/annual-2026/host.webp"
 	const film = "/annual-2026/arrival.mp4"
-	var calls atomic.Int32
+	var calls, images atomic.Int32
+	failed := make(chan struct{})
 	useFixtureMedia(t, func(r *http.Request) (*http.Response, error) {
-		if r.URL.Path != film {
-			t.Errorf("downloaded a cached asset: %s", r.URL.Path)
-		}
 		w := httptest.NewRecorder()
-		if calls.Add(1) == 1 {
+		switch {
+		case r.URL.Path == host:
+			images.Add(1)
+			select {
+			case <-failed:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+			_, _ = io.WriteString(w, "fixture")
+		case calls.Add(1) == 1:
+			close(failed)
 			_, _ = io.WriteString(w, "tampered")
-		} else {
+		default:
 			_, _ = io.WriteString(w, "movie")
 		}
 		return w.Result(), nil
 	})
 	viewerFiles[film] = fmt.Sprintf("%x", sha256.Sum256([]byte("movie")))
-	m := viewerMedia{verified: map[string][]byte{host: []byte("fixture")}}
-	if m.load(context.Background(), time.Second) != nil || m.status()["ready"] {
+	a := &app{host: "127.0.0.1:12345"}
+	defer a.stopViewer()
+	a.media.prepare()
+	waitForMedia(t, &a.media, mediaStatus{Total: 2, Verified: 1, Failed: true})
+	if _, err := a.startViewer(context.Background(), false); err != errViewerNotReady || a.viewer != nil {
 		t.Fatal("published an incomplete set")
 	}
-	if got := m.load(context.Background(), time.Second); string(got[host]) != "fixture" || string(got[film]) != "movie" || calls.Load() != 2 {
+	for range 10 {
+		if s := a.media.status(); !s.Failed || s.Loading || s.Verified != 1 {
+			t.Fatal("polling must not trigger a retry")
+		}
+	}
+	a.media.prepare()
+	waitForMedia(t, &a.media, mediaStatus{Total: 2, Verified: 2, Ready: true})
+	if _, err := a.startViewer(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.viewer.files; string(got[host]) != "fixture" || string(got[film]) != "movie" || calls.Load() != 2 || images.Load() != 1 {
 		t.Fatalf("failed to reuse the previously verified image: %v", got)
+	}
+}
+
+func TestViewerBoundedPriorityQueue(t *testing.T) {
+	first := make(chan string, 24)
+	proceed := make(chan struct{})
+	useFixtureMedia(t, func(r *http.Request) (*http.Response, error) {
+		first <- r.URL.Path
+		select {
+		case <-proceed:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+		return &http.Response{StatusCode: 200, ContentLength: 7, Body: io.NopCloser(strings.NewReader("fixture"))}, nil
+	})
+	film := "/annual-2026/arrival.mp4"
+	sum := viewerFiles["/annual-2026/host.webp"]
+	viewerFiles[film] = sum
+	for i := range 14 {
+		viewerFiles[fmt.Sprintf("/annual-2026/cast/test%d.webp", i)] = sum
+	}
+	var m viewerMedia
+	m.prepare()
+	defer func() {
+		close(proceed)
+		waitForMedia(t, &m, mediaStatus{Total: 16, Verified: 16, Ready: true})
+		if len(first) != 8 {
+			t.Errorf("expected eight more requests, got %d", len(first))
+		}
+	}()
+	seen := make(map[string]bool)
+	for range 8 {
+		select {
+		case name := <-first:
+			seen[name] = true
+		case <-time.After(time.Second):
+			t.Fatal("first batch did not start")
+		}
+	}
+	m.prepare()
+	if len(seen) != 8 || len(first) != 0 || !seen[film] {
+		t.Fatal("unexpected first batch or duplicate downloads")
 	}
 }

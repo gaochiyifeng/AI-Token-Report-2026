@@ -6,11 +6,13 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,7 +69,21 @@ func downloadMedia(ctx context.Context, name string) ([]byte, error) {
 	if res.StatusCode != 200 || res.ContentLength > maxSize {
 		return nil, rejected
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxSize+1))
+	// Most of the memory is used by the introductory film and voice tracks.
+	// Avoid building and copying several large intermediate buffers when the
+	// server gives a length. Still reject a longer or shorter response.
+	var data []byte
+	if res.ContentLength > 0 {
+		var body bytes.Buffer
+		body.Grow(int(res.ContentLength) + bytes.MinRead)
+		n, readErr := body.ReadFrom(io.LimitReader(res.Body, res.ContentLength+1))
+		if readErr != nil || n != res.ContentLength {
+			return nil, rejected
+		}
+		data = body.Bytes()
+	} else {
+		data, err = io.ReadAll(io.LimitReader(res.Body, maxSize+1))
+	}
 	if err != nil || len(data) > maxSize {
 		return nil, rejected
 	}
@@ -84,69 +100,73 @@ func downloadMedia(ctx context.Context, name string) ([]byte, error) {
 type viewerMedia struct {
 	mu       sync.Mutex
 	verified map[string][]byte
-	active   chan struct{}
+	active   bool
 }
 
-func (m *viewerMedia) status() map[string]bool {
+type mediaStatus struct {
+	Ready    bool `json:"ready"`
+	Loading  bool `json:"loading"`
+	Failed   bool `json:"failed"`
+	Verified int  `json:"verified"`
+	Total    int  `json:"total"`
+}
+
+// Polling never starts a network request. Only a watch or retry action calls
+// prepare. No filenames or failure details are passed to the local page.
+func (m *viewerMedia) status() mediaStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return map[string]bool{"ready": len(m.verified) == len(viewerFiles), "loading": m.active != nil}
+	ready := len(m.verified) == len(viewerFiles)
+	return mediaStatus{
+		Ready: ready, Loading: !ready && m.active,
+		Failed:   !ready && !m.active && m.verified != nil,
+		Verified: len(m.verified), Total: len(viewerFiles),
+	}
 }
 
-func (m *viewerMedia) load(ctx context.Context, wait time.Duration) map[string][]byte {
+// One in-flight batch per process. Retain verified files across retries and
+// mode switches without ever persisting them to the user's filesystem.
+func (m *viewerMedia) prepare() {
 	m.mu.Lock()
-	if len(m.verified) == len(viewerFiles) {
-		m.mu.Unlock()
-		return m.verified
+	defer m.mu.Unlock()
+	if m.active || len(m.verified) == len(viewerFiles) {
+		return
 	}
-	if m.active == nil {
-		if m.verified == nil {
-			m.verified = make(map[string][]byte, len(viewerFiles))
-		}
-		m.active = make(chan struct{})
-		go m.fetch()
+	if m.verified == nil {
+		m.verified = make(map[string][]byte, len(viewerFiles))
 	}
-	done := m.active
-	m.mu.Unlock()
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-timer.C:
-		// The first watch can use the lightweight player immediately.
-		// Verified media become available on a subsequent watch.
-		return nil
-	case <-done:
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if len(m.verified) == len(viewerFiles) {
-			return m.verified
-		}
-		return nil
-	}
+	m.active = true
+	go m.fetch()
 }
 
 func (m *viewerMedia) fetch() {
-	// Independent of the first /report request. Closing an iframe or a
-	// timed-out request cannot accidentally discard a partially warm cache.
-	timeout, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	// This work outlives the status request. The text player is usable
+	// throughout, even on connections too slow to finish in one attempt.
+	timeout, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	defer func() {
 		m.mu.Lock()
-		close(m.active)
-		m.active = nil
+		m.active = false
 		m.mu.Unlock()
 	}()
 	queue := make(chan string, len(viewerFiles))
+	// Start the largest transfers first so a late movie or long voice track
+	// cannot leave the other workers idle at the very end.
+	large := [...]string{"/annual-2026/arrival.mp4", "/annual-2026/voices/remix1/lines.mp3",
+		"/annual-2026/voices/remix1/sky.mp3", "/annual-2026/voices/remix1/solos.mp3"}
+	for _, name := range large {
+		if _, listed := viewerFiles[name]; listed && m.verified[name] == nil {
+			queue <- name
+		}
+	}
 	for name := range viewerFiles {
-		if _, done := m.verified[name]; !done {
+		if m.verified[name] == nil && !slices.Contains(large[:], name) {
 			queue <- name
 		}
 	}
 	close(queue)
 	var wg sync.WaitGroup
-	for range 6 {
+	for range min(8, len(viewerFiles)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -156,7 +176,9 @@ func (m *viewerMedia) fetch() {
 				}
 				data, err := downloadMedia(timeout, name)
 				if err != nil {
-					cancel()
+					// Retire just this worker. One bad response no longer
+					// discards unrelated transfers. A fully offline attempt
+					// stops after at most one failure per worker.
 					return
 				}
 				m.mu.Lock()
@@ -168,19 +190,33 @@ func (m *viewerMedia) fetch() {
 	wg.Wait()
 }
 
-func (a *app) startViewer(ctx context.Context) (string, error) {
-	if a.viewer != nil {
-		return "http://" + a.viewer.host, nil
-	}
-	files := a.media.load(ctx, 2500*time.Millisecond)
+var errViewerNotReady = errors.New("动画素材尚未就绪")
+
+func (a *app) startViewer(ctx context.Context, offline bool) (string, error) {
 	if ctx.Err() != nil {
 		return "", ctx.Err()
+	}
+	if a.viewer != nil && a.viewer.offline == offline {
+		return "http://" + a.viewer.host, nil
+	}
+	var files map[string][]byte
+	if !offline {
+		a.media.mu.Lock()
+		if len(a.media.verified) == len(viewerFiles) {
+			// No further writes once the complete set is verified.
+			files = a.media.verified
+		}
+		a.media.mu.Unlock()
+		if files == nil {
+			return "", errViewerNotReady
+		}
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return "", err
 	}
-	v := &playerServer{parent: "http://" + a.host, host: ln.Addr().String(), files: files, offline: files == nil}
+	a.stopViewer()
+	v := &playerServer{parent: "http://" + a.host, host: ln.Addr().String(), files: files, offline: offline}
 	v.srv = &http.Server{Handler: v, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	a.viewer = v
 	a.viewerHost.Store(&v.host)
@@ -206,7 +242,7 @@ func (v *playerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" && r.URL.RawQuery == "" {
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="collector" content="%s"><title>星海来信 · 本机篇</title><link rel="stylesheet" href="/annual-2026/viewer/v6/style.css"><script defer src="/annual-2026/viewer/v6/player.js"></script></head><body><div id="app"></div></body></html>`, v.parent)
+		fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="collector" content="%s"><title>AI Token Report</title><link rel="stylesheet" href="/annual-2026/viewer/v6/style.css"><script defer src="/annual-2026/viewer/v6/player.js"></script></head><body><div id="app"></div></body></html>`, v.parent)
 		return
 	}
 	name := r.URL.Path

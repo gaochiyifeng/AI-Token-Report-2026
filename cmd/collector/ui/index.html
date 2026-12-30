@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#100e23">
   <link rel="icon" type="image/png" href="./host.png">
-  <title>AI Token 年度总结 2026 · 星海来信</title>
+  <title>AI Token Report</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
@@ -31,7 +31,7 @@
     <div class="wrap mast-row">
       <div class="wordmark">
         <img class="mark" src="./host.png" width="40" height="40" alt="">
-        <strong>星海来信</strong><span class="product">数据助手 2.1</span>
+        <strong>AI Token Report</strong><span class="product">数据助手 2.2</span>
       </div>
     <nav aria-label="当前进度">
       <ol class="steps">
@@ -259,7 +259,7 @@
           <button type="button" class="secondary" id="continue">配对账号<svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
         </div>
         </div>
-        <p class="sub" id="watch-help">离线可看统计和年卡。联网可看动画、听配音，在片尾挑选年卡角色，保存带水印的年卡和分段视频。无水印版本可在网站个人年报下载。</p>
+        <p class="sub" id="watch-help">默认加载动画和配音。也可以选择星空版，离线看统计、保存年卡。动画版支持挑选年卡角色和分段下载视频。桌面版导出带水印。无水印版本可在网站个人年报下载。</p>
         <p class="limit" id="limit" hidden>最多可上传 250,000 条记录。请缩小选中范围，本机观看不受此限制。</p>
         <div id="composition"></div>
         <p id="overlap" class="sub">正在核对跨软件重复记录。</p>
@@ -355,7 +355,24 @@
       </div>
     </section>
     <section class="panel" id="closed" hidden><h1 tabindex="-1">助手已退出</h1><p>可以安全关闭此页面。再次使用时，请重新打开助手程序。</p></section>
-    <dialog id="cinema" aria-label="本机年度报告"><div id="screen"></div></dialog>
+    <dialog id="cinema" aria-label="本机年度报告">
+      <div id="preparing" hidden>
+        <div class="loading-content">
+          <div class="star-orbit" aria-hidden="true"><img src="./host.png" width="96" height="96" alt=""><i></i></div>
+          <p class="letter-year">星海来信 · 2026</p>
+          <h2 id="prep-title" role="status">正在加载动画版</h2>
+          <progress id="media-progress" aria-label="动画素材校验进度"></progress>
+          <p id="media-count"></p>
+          <p id="prep-detail"></p>
+          <div class="prep-actions">
+            <button type="button" id="retry-motion" class="primary" hidden>重试加载</button>
+            <button type="button" id="choose-sky" class="secondary">先看星空版</button>
+          </div>
+          <button type="button" id="cancel-prep" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>返回预览</button>
+        </div>
+      </div>
+      <div id="screen" hidden></div>
+    </dialog>
     <footer><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>本机记录仅供参考，扣费以服务商账单为准。</span><a href="https://ccapis.xyz/" target="_blank" rel="noopener noreferrer">ccapis.xyz</a><a href="https://github.com/gaochiyifeng/AI-Token-Report-2026" target="_blank" rel="noopener noreferrer">如果觉得好用，欢迎在 GitHub 上点一颗星 <b>☆</b></a></footer>
   </main>
 </body>

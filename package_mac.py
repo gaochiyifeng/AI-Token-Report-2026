@@ -11,7 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ARCH = {'amd64': 0x01000007, 'arm64': 0x0100000c}
 ICON = 'starletter.icns'
-VERSION = '2.1.0'
+VERSION = '2.2.0'
 
 
 def universal(go, work):
@@ -35,20 +35,20 @@ def universal(go, work):
 
 
 def bundle(go, work):
-    name = 'Starletter-2026'
+    name = 'AI-Token-Report'
     prefix = name + '.app/Contents/'
     icon = (ROOT / 'branding' / ICON).read_bytes()
     if len(icon) <= 16 or struct.unpack_from('>4sI', icon) != (b'icns', len(icon)):
         raise ValueError('Invalid macOS icon container')
     metadata = {
-        'CFBundleDisplayName': '星海来信 · 数据助手',
-        'CFBundleExecutable': 'Starletter',
+        'CFBundleDisplayName': 'AI Token Report',
+        'CFBundleExecutable': 'AI-Token-Report',
         'CFBundleName': name,
         'CFBundlePackageType': 'APPL',
         'CFBundleIdentifier': 'xyz.ccapis.starletter2026',
         'CFBundleIconFile': ICON,
         'CFBundleShortVersionString': VERSION,
-        'CFBundleVersion': '8',
+        'CFBundleVersion': '9',
         'CFBundleInfoDictionaryVersion': '6.0',
         'LSUIElement': True,
     }
@@ -57,7 +57,7 @@ def bundle(go, work):
     with zipfile.ZipFile(target, 'w') as archive:
         for path, permission, data in [
             ('Info.plist', 0o100644, plistlib.dumps(metadata)),
-            ('MacOS/Starletter', 0o100755, contents),
+            ('MacOS/AI-Token-Report', 0o100755, contents),
             ('Resources/' + ICON, 0o100644, icon),
         ]:
             f = zipfile.ZipInfo(prefix + path, (2026, 12, 30, 0, 0, 0))

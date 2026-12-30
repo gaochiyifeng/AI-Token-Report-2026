@@ -115,6 +115,7 @@ type nativeView struct {
 	app                   *app
 	url                   string
 	env, controller, view *webObject
+	client                windows.Rect
 	ready, closed         bool
 	err                   error
 }
@@ -315,10 +316,14 @@ func (v *nativeView) bounds() error {
 	if ok, _, err := hostUser.NewProc("GetClientRect").Call(v.hwnd, uintptr(unsafe.Pointer(&rect))); ok == 0 {
 		return err
 	}
+	if rect == v.client || rect.Right <= rect.Left || rect.Bottom <= rect.Top {
+		return nil
+	}
 	if err := v.controller.call(6, uintptr(unsafe.Pointer(&rect))); err != nil {
 		return err
 	} // put_Bounds
-	return v.controller.call(23) // NotifyParentWindowPositionChanged
+	v.client = rect
+	return nil
 }
 func (v *nativeView) close() {
 	v.closed = true
@@ -352,6 +357,24 @@ func (v *nativeView) attach(ctx context.Context, folder string) (func(), func(),
 		}
 		if err == nil && !v.ready {
 			err = errors.New("WebView2 initialization interrupted")
+		}
+		if err == nil {
+			h := host.(*hostWindow)
+			h.moved = func() {
+				if !v.closed {
+					_ = v.controller.call(23) // NotifyParentWindowPositionChanged
+				}
+			}
+			// Let WebView2 stop rendering while minimized, without unloading the report.
+			h.visibility = func(visible bool) {
+				if !v.closed {
+					var value uintptr
+					if visible {
+						value = 1
+					}
+					_ = v.controller.call(4, value) // put_IsVisible
+				}
+			}
 		}
 	}
 	return func() {

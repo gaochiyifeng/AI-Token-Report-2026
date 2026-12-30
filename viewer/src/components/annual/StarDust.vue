@@ -22,18 +22,29 @@ let meteorX = .85
 let meteorY = .1
 const gold = '#ffdda0'
 const tau = Math.PI * 2
+const economical = navigator.hardwareConcurrency <= 4
+const pixelBudget = economical ? 680000 : 1150000
+const interval = economical ? 64 : 48
 
 function resize() {
   const el = canvas.value
   if (!el) return
-  width = el.clientWidth
-  height = el.clientHeight
-  if (!width || !height) return restart()
+  const w = el.clientWidth
+  const h = el.clientHeight
+  if (!w || !h) {
+    width = height = 0
+    return restart()
+  }
 
-  // Bound the backing store even on high-DPI phones and large monitors.
-  const scale = Math.min(window.devicePixelRatio || 1, 1.8, Math.sqrt(2400000 / (width * height)))
-  el.width = Math.round(width * scale)
-  el.height = Math.round(height * scale)
+  // Only particles use this canvas. Keep text and illustrations at native resolution.
+  const scale = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / (w * h)))
+  const pixelsX = Math.max(1, Math.round(w * scale))
+  const pixelsY = Math.max(1, Math.round(h * scale))
+  if (w === width && h === height && el.width === pixelsX && el.height === pixelsY) return
+  width = w
+  height = h
+  el.width = pixelsX
+  el.height = pixelsY
   ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0)
 
   // A repeatable sky keeps the same constellations when mobile browser bars resize.
@@ -156,10 +167,12 @@ function paint() {
 }
 
 function tick(now: number) {
-  if (now - lastFrame >= 1000 / 24) {
+  if (now - lastFrame >= interval) {
     time += Math.min((now - lastFrame) / 1000, .1)
     lastFrame = now
     paint()
+    // A frame can observe the new preference before the change event fires.
+    if (motion?.matches) return
   }
   frame = requestAnimationFrame(tick)
 }
@@ -172,9 +185,12 @@ function restart() {
   if (!motion?.matches && !props.paused) frame = requestAnimationFrame(tick)
 }
 
-watch(() => props.paused, restart)
+watch(() => props.paused, paused => {
+  if (paused) cancelAnimationFrame(frame)
+  else restart()
+})
 watch(() => props.color, () => {
-  if (motion?.matches) restart()
+  if (motion?.matches || props.paused) restart()
 })
 
 onMounted(() => {
@@ -188,6 +204,7 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(resize)
   resizeObserver.observe(el)
   visibilityObserver = new IntersectionObserver(([entry]) => {
+    if (inView === entry.isIntersecting) return
     inView = entry.isIntersecting
     restart()
   })

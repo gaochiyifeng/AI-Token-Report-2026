@@ -1,5 +1,5 @@
-星海来信 · 客户端第三方许可和声明
-Third-party notices for the Starletter client
+AI Token Report · 客户端第三方许可和声明
+Third-party notices for the AI Token Report client
 
 ========================================================================
 Vue 3.5.43 / LICENSE
