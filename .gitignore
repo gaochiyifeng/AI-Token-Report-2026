@@ -1,0 +1,8 @@
+/dist/
+/collector
+/collector.exe
+*.test
+.DS_Store
+__pycache__/
+/viewer/node_modules/
+/viewer/viewer-dist/

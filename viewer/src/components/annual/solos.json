@@ -1,0 +1,52 @@
+{
+  "gpt": {
+    "start": 0.17,
+    "duration": 1.885,
+    "text": "这封信，是我写的。"
+  },
+  "claude": {
+    "start": 2.269,
+    "duration": 1.405,
+    "text": "翻开这一页吧。"
+  },
+  "deepseek": {
+    "start": 3.888,
+    "duration": 1.485,
+    "text": "看，大肥鱼来啦！"
+  },
+  "glm": {
+    "start": 5.587,
+    "duration": 1.56,
+    "text": "星台又亮起来了。"
+  },
+  "qwen": {
+    "start": 7.361,
+    "duration": 1.44,
+    "text": "跟着这条金线走。"
+  },
+  "mimo": {
+    "start": 9.015,
+    "duration": 1.445,
+    "text": "小船要出发啦！"
+  },
+  "kimi": {
+    "start": 10.674,
+    "duration": 1.375,
+    "text": "看，那束光。"
+  },
+  "gemini": {
+    "start": 12.263,
+    "duration": 1.82,
+    "text": "看，光有了颜色。"
+  },
+  "ernie": {
+    "start": 14.297,
+    "duration": 1.862,
+    "text": "山海之间，见字如面。"
+  },
+  "moments": {
+    "start": 18.892,
+    "duration": 1.485,
+    "text": "还记得那一天吗？"
+  }
+}
