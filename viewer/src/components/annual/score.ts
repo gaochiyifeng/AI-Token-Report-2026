@@ -16,7 +16,7 @@ export type Wish = typeof wishes[number]['id']
 export function ensemble(report: AnnualReport): Sequence {
   const ranks = new Map(report.families.filter(f => f.requests > 0)
     .sort((a, b) => b.tokens - a.tokens).map((f, i) => [f.name, i]))
-  const actors = [...cast].sort(([a], [b]) => (ranks.get(a) ?? 99) - (ranks.get(b) ?? 99))
+  const actors = [...cast].filter(([name]) => !['Hunyuan', 'MiniMax', 'Grok'].includes(name) || ranks.has(name)).sort(([a], [b]) => (ranks.get(a) ?? 99) - (ranks.get(b) ?? 99))
     .map(([key, [id, color]]) => ({
       id, color, name: key === 'GPT' ? 'ChatGPT' : key, returning: ranks.has(key)
     }))
@@ -29,7 +29,7 @@ export function ensemble(report: AnnualReport): Sequence {
   })
   actors.push({ id: 'host', name: '站娘', color: '#e1baff', returning: true })
   at += .06
-  cues.push({ at, actor: 'host', ...lines.host, text: '2027，我们一起创造更多可能。' })
+  cues.push({ at, actor: 'host', ...lines.host })
   return { actors, cues, length: at + lines.host.duration + .95 }
 }
 

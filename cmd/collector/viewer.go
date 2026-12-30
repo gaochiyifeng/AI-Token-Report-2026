@@ -183,11 +183,13 @@ func (a *app) startViewer(ctx context.Context) (string, error) {
 	v := &playerServer{parent: "http://" + a.host, host: ln.Addr().String(), files: files, offline: files == nil}
 	v.srv = &http.Server{Handler: v, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	a.viewer = v
+	a.viewerHost.Store(&v.host)
 	go func() { _ = v.srv.Serve(ln) }()
 	return "http://" + v.host, nil
 }
 func (a *app) stopViewer() {
 	if a.viewer != nil {
+		a.viewerHost.Store(nil)
 		_ = a.viewer.srv.Close()
 		a.viewer = nil
 	}
@@ -197,7 +199,7 @@ func (v *playerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self'; img-src 'self' data: blob:; frame-ancestors "+v.parent+"; form-action 'none'; base-uri 'none'; object-src 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; frame-ancestors "+v.parent+"; form-action 'none'; base-uri 'none'; object-src 'none'")
 	if r.Host != v.host || (r.Method != "GET" && r.Method != "HEAD") || r.URL.RawPath != "" {
 		w.WriteHeader(403)
 		return

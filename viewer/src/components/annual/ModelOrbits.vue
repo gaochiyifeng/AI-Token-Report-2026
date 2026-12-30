@@ -41,7 +41,8 @@ type Metric = (typeof metrics)[number]['key']
 type Side = 'family' | 'model'
 
 const colors: Record<string, string> = {
-  GPT: '#fffaf0', Claude: '#ff955e', DeepSeek: '#509dff',
+  Hunyuan: '#fffaf0', MiniMax: '#ff927a', Grok: '#d4e4ff',
+  GPT: '#8adeff', Claude: '#ff955e', DeepSeek: '#509dff',
   GLM: '#797aff', Qwen: '#be8aff', MiMo: '#ffcb66',
   Kimi: '#bdc9dc', Gemini: '#ff93bf', ERNIE: '#4fe2b5'
 }

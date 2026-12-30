@@ -101,6 +101,7 @@ func (a *app) report(ids []string) map[string]any {
 	families := map[string]*reportGroup{}
 	models := map[string]map[string]*reportGroup{}
 	var cache, tokens, requests, night int64
+	var first ai.FirstUseTracker
 	valid := true
 	ok := a.selected(ids, func(e ai.Event) {
 		t, err := time.Parse(time.RFC3339Nano, e.At)
@@ -110,6 +111,7 @@ func (a *app) report(ids []string) map[string]any {
 			return
 		}
 		date := t.Format(time.DateOnly)
+		first.Add(e, t, date)
 		d := days[date]
 		if d == nil {
 			d = &reportDay{Date: date}
@@ -167,6 +169,6 @@ func (a *app) report(ids []string) map[string]any {
 		}
 	}
 	return map[string]any{"scope": "personal", "start": dates[0], "detailStart": dates[0], "end": dates[len(dates)-1], "days": len(days), "users": 1,
-		"activeDates": dates, "updatedAt": time.Now().In(zone).Format(time.RFC3339), "daily": daily, "families": ranked(families),
+		"activeDates": dates, "updatedAt": time.Now().In(zone).Format(time.RFC3339), "daily": daily, "families": ranked(families), "firstUse": first.Result(),
 		"totals": map[string]any{"tokens": tokens, "requests": requests, "cache": cache, "nightDays": nightDays, "nightRequests": night}}
 }

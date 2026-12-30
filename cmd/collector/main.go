@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	ai "ccapis.xyz/starletter/internal/annualimport"
@@ -44,6 +45,7 @@ type app struct {
 	bound           bool
 	night           map[string]scan.NightStats
 	viewer          *playerServer
+	viewerHost      atomic.Pointer[string]
 	media           viewerMedia
 	cancel          context.CancelFunc
 }
@@ -86,16 +88,19 @@ func main() {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	url := "http://" + a.host + "/#" + a.key
-	if *headless || openBrowser(url) != nil {
+	// The embedded view waits for its first navigation before showing the
+	// window. Start serving first so that navigation can actually complete.
+	go func() {
+		_ = srv.Serve(ln)
+		cancel()
+	}()
+	if *headless || a.openDesktop(ctx, url) != nil && ctx.Err() == nil {
 		fmt.Println(url)
 	}
-	go func() {
-		<-ctx.Done()
-		shutdown, done := context.WithTimeout(context.Background(), 4*time.Second)
-		defer done()
-		_ = srv.Shutdown(shutdown)
-	}()
-	_ = srv.Serve(ln)
+	<-ctx.Done()
+	shutdown, done := context.WithTimeout(context.Background(), 4*time.Second)
+	defer done()
+	_ = srv.Shutdown(shutdown)
 }
 
 func fail(w http.ResponseWriter, status int, msg string) {
@@ -116,7 +121,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
-		name := map[string]string{"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}[r.URL.Path]
+		name := map[string]string{"/": "index.html", "/app.js": "app.js", "/style.css": "style.css", "/host.png": "host.png", "/favicon.ico": "host.png"}[r.URL.Path]
 		if name == "" {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -126,7 +131,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		h.Set("Content-Type", map[string]string{"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css"}[name]+"; charset=utf-8")
+		h.Set("Content-Type", map[string]string{"index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "host.png": "image/png"}[name])
 		_, _ = w.Write(data)
 		return
 	}

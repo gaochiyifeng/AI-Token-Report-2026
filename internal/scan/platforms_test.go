@@ -41,6 +41,34 @@ func TestCSVSub2APIPlatforms(t *testing.T) {
 	assertPrivateUsage(t, result)
 }
 
+func TestPublicModelAliasesFromCSV(t *testing.T) {
+	const src = `timestamp,platform,client,model_id,input_tokens,output_tokens
+2026-08-01T00:00:00Z,OpenAI,WorkBuddy,Tencent/Hy4-Flash,10,1
+2026-08-01T00:01:00Z,MiniMax,WorkBuddy,private-route/HunYuan-TurboS,20,1
+2026-08-01T00:02:00Z,OpenAI,Claude Code,MiniMaxAI/MiniMax-Text-01,30,1
+2026-08-01T00:03:00Z,OpenAI,Grok Build,x-ai/Grok-2-Vision-1212,40,1
+2026-08-01T00:04:00Z,Grok,WorkBuddy,custom-grok-4,50,1
+2026-08-01T00:05:00Z,MiniMax,WorkBuddy,MiniMax-M3-private-tenant,60,1
+2026-08-01T00:06:00Z,WorkBuddy,WorkBuddy,HunYuan-T1-private-user,70,1
+`
+	r, err := ReadUsageCSV(strings.NewReader(src), 2026, nil)
+	if err != nil || r.CSV.Calls != 7 || r.CSV.Unknown != 3 {
+		t.Fatalf("unexpected usage count: %v %+v", err, r.CSV)
+	}
+	byFamily := make(map[string]int64)
+	for _, e := range r.Events {
+		byFamily[ai.ModelFamily(e.Model)] += e.Total()
+	}
+	if len(byFamily) != 4 || byFamily["Hunyuan"] != 32 || byFamily["MiniMax"] != 31 ||
+		byFamily["Grok"] != 41 || byFamily[""] != 183 {
+		t.Fatalf("family must come from the public model, never the channel or calling app: %+v", byFamily)
+	}
+	body, _ := json.Marshal(r)
+	if strings.Contains(string(body), "private-") || strings.Contains(string(body), "custom-grok") {
+		t.Fatal("automatic imports must not publish private aliases")
+	}
+}
+
 func TestCSVUsageColumns(t *testing.T) {
 	for _, test := range []struct {
 		title, columns, counts string

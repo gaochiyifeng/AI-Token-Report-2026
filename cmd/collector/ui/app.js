@@ -111,8 +111,22 @@
       box.disabled=!!count && $('csv-only').checked;
       box.closest('.client').classList.toggle('inactive',box.disabled);
     }
+    const boxes = [...document.querySelectorAll('input[name=client]')];
+    const picked = boxes.filter(box => !box.disabled && box.checked).length;
+    const onlyFiles = count && $('csv-only').checked;
+    text('pick-count', onlyFiles ? '已暂停' : `${picked} / ${boxes.length}`);
+    $('toggle-all').disabled = !!onlyFiles;
+    text('toggle-all', picked === boxes.length ? '取消全选' : '全选');
+    text('scan-label', onlyFiles ? '统计 CSV' : count ? '合并统计' : '开始扫描');
+    text('scan-scope', [picked ? `${picked} 个来源` : '', count ? `${count} 份 CSV` : ''].filter(Boolean).join(' + ') || '请选择来源或添加 CSV');
     $('scan').disabled = !config || (!count && !clientSelection().length);
   }
+  $('toggle-all').addEventListener('click', () => {
+    const boxes = [...document.querySelectorAll('input[name=client]:enabled')];
+    const allSelected = boxes.every(box => box.checked);
+    boxes.forEach(box => { box.checked = !allSelected; });
+    updateScanButton();
+  });
   const magpieBox = document.querySelector('input[name=client][value=magpie]');
   let magpieBeforeFile;
   const fileSize = size => size >= 1048576 ? `${(size/1048576).toFixed(1)} MiB` :
@@ -213,6 +227,9 @@
       $('sessions').open = false;
       $('sessions').hidden = !scan.sessions.length;
       renderDiagnostics();
+      const warnings = $('diagnostics').querySelectorAll('.warning').length;
+      text('diagnostic-label', `扫描详情 · ${number(scan.files)} 个文件${warnings ? ` · ${warnings} 条提示` : ''}`);
+      document.querySelector('.diagnostic').open = !scan.sessions.length;
       renderAliases();
       renderRows();
       renderStats();
@@ -319,6 +336,13 @@
     for (const [name, tokens] of [...entries].sort((a, b) => b[1] - a[1])) {
       const row = el('div', undefined, 'row');
       row.append(el('span', name), el('strong', number(tokens)));
+      if (amount && tokens) {
+        const proportion = el('progress');
+        proportion.max = amount;
+        proportion.value = tokens;
+        proportion.setAttribute('aria-label', `${name} 占所选 Token 的比例`);
+        row.append(proportion);
+      }
       list.append(row);
     }
   }
@@ -384,6 +408,7 @@
     amount = total(sums);
     text('period', from ? `${dates(from, to)}（北京时间）` : `${day || config.year} · 当前范围未选中可统计的记录`);
     text('total', number(amount));
+    $('total').classList.toggle('large-value', number(amount).length > 13);
     text('selected', `已选 ${number(chosen.length)} / ${number(inScope().length)} 组 · ${number(sums.requests)} 次调用 · 活跃 ${new Set(chosen.map(s => s.from)).size} 天`);
     $('limit').hidden = chosen.reduce((n,s)=>n+s.models.reduce((k,m)=>k+m.records,0),0) <= 250000;
     $('continue').disabled = !amount || !$('limit').hidden;
@@ -491,6 +516,7 @@
       $('pair-form').hidden = true;
       $('confirmation').hidden = false;
       text('pair-title', '核对上传信息');
+      window.scrollTo(0, 0);
     });
   });
   $('consent').addEventListener('change', () => { $('upload').disabled = !$('consent').checked; });
@@ -568,7 +594,7 @@
     const frame = el('iframe');
     frame.id='viewer';
     frame.title='星海来信 · 本机年度报告';
-    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads');
     frame.setAttribute('allow','autoplay');
     frame.referrerPolicy='no-referrer';
     frame.src=origin+'/';
@@ -611,7 +637,7 @@
   run('正在连接本机助手…', async () => {
     config = await local('config');
     $('csv-box').hidden = false;
-    text('intro', `免登录看 ${config.year} 动画年报。扫描、导入和去重都在本机完成，配对上传由你选择。`);
+    text('intro', `扫描记录或导入 CSV，免登录看年报。`);
     text('pair-host', config.server);
     text('pair-help', '在个人年报中生成一次性配对码。若有多台电脑，请等上一台收到上传回执后再为这台生成新码。');
     updateScanButton();

@@ -1,122 +1,137 @@
 {
   "gpt-used": {
-    "start": 0.17,
-    "duration": 1.3,
-    "text": "一起写代码吧！"
+    "start": 0.16,
+    "duration": 2.3,
+    "text": "下次，一起写个游戏吧。"
   },
   "gpt-new": {
-    "start": 1.684,
-    "duration": 1.395,
-    "text": "一起写点代码？"
+    "start": 2.678,
+    "duration": 1.41475,
+    "text": "一起写个游戏吧。"
   },
   "claude-used": {
-    "start": 3.293,
-    "duration": 1.405,
-    "text": "明年少踩坑。"
+    "start": 4.31075,
+    "duration": 2.136979,
+    "text": "下次，咱们一起查错。"
   },
   "claude-new": {
-    "start": 4.912,
-    "duration": 1.395,
-    "text": "我来帮你查错。"
+    "start": 6.665729,
+    "duration": 1.495937,
+    "text": "我帮你看代码。"
   },
   "deepseek-used": {
-    "start": 6.521,
-    "duration": 1.345,
-    "text": "再解一道难题！"
+    "start": 8.379667,
+    "duration": 2.216625,
+    "text": "下次，换我出题！"
   },
   "deepseek-new": {
-    "start": 8.08,
-    "duration": 1.475,
-    "text": "来，猜个谜吧。"
+    "start": 10.814292,
+    "duration": 1.570958,
+    "text": "来，考考我！"
   },
   "glm-used": {
-    "start": 9.769,
-    "duration": 1.38,
-    "text": "再搭个智能体。"
+    "start": 12.60325,
+    "duration": 1.259708,
+    "text": "试试自动化吧。"
   },
   "glm-new": {
-    "start": 11.363,
-    "duration": 1.385,
-    "text": "来搭个智能体？"
+    "start": 14.080958,
+    "duration": 1.5,
+    "text": "试试自动化吧。"
   },
   "qwen-used": {
-    "start": 12.962,
-    "duration": 1.23,
-    "text": "脚本就交给我。"
+    "start": 15.798958,
+    "duration": 1.251125,
+    "text": "笔记我来整理。"
   },
   "qwen-new": {
-    "start": 14.406,
-    "duration": 1.065,
-    "text": "我来写脚本。"
+    "start": 17.268083,
+    "duration": 1.0985,
+    "text": "笔记我来整理。"
   },
   "mimo-used": {
-    "start": 15.685,
-    "duration": 1.235,
-    "text": "我们再快一步。"
+    "start": 18.584583,
+    "duration": 1.415312,
+    "text": "再跑一次试试？"
   },
   "mimo-new": {
-    "start": 17.134,
-    "duration": 1.27,
-    "text": "一起坐船吗？"
+    "start": 20.217896,
+    "duration": 1.495729,
+    "text": "来，一起试试！"
   },
   "kimi-used": {
-    "start": 18.618,
-    "duration": 1.24,
-    "text": "好书一起读。"
+    "start": 21.931625,
+    "duration": 1.498813,
+    "text": "下一本，读什么？"
   },
   "kimi-new": {
-    "start": 20.072,
-    "duration": 1.165,
-    "text": "一起读本书？"
+    "start": 23.648438,
+    "duration": 1.42,
+    "text": "一起读本书吧。"
   },
   "gemini-used": {
-    "start": 21.451,
-    "duration": 1.405,
-    "text": "画完那幅画吧。"
+    "start": 25.286438,
+    "duration": 1.091625,
+    "text": "再画一张吧。"
   },
   "gemini-new": {
-    "start": 23.07,
-    "duration": 1.27,
-    "text": "一起画张画？"
+    "start": 26.596062,
+    "duration": 2.212771,
+    "text": "一起画张画吧。"
   },
   "ernie-used": {
-    "start": 24.554,
+    "start": 29.026833,
     "duration": 1.89,
     "text": "下一篇，一起写。"
   },
   "ernie-new": {
-    "start": 26.658,
+    "start": 31.134833,
     "duration": 1.41,
     "text": "一起写个故事？"
   },
   "host": {
-    "start": 28.282,
-    "duration": 3.41,
-    "text": "2027，我们一起创造更多可能。"
+    "start": 32.762833,
+    "duration": 2.216417,
+    "text": "那就说好了，明年见。"
   },
   "wish": {
-    "start": 31.906,
-    "duration": 2.81,
+    "start": 35.19725,
+    "duration": 2.853229,
     "text": "明年，想和我们一起做点什么？"
   },
   "wish-code": {
-    "start": 34.93,
-    "duration": 1.755,
-    "text": "好，我们一起写。"
+    "start": 38.268479,
+    "duration": 1.98,
+    "text": "好呀，我们一起写。"
   },
   "wish-art": {
-    "start": 36.899,
-    "duration": 1.675,
-    "text": "好，我们一起画。"
+    "start": 40.466479,
+    "duration": 1.5,
+    "text": "好呀，我们一起画。"
   },
   "wish-learn": {
-    "start": 38.788,
-    "duration": 1.745,
+    "start": 42.184479,
+    "duration": 1.9,
     "text": "好，我们一起学。"
   },
   "orbits": {
-    "start": 40.747,
-    "duration": 2.55,
-    "text": "看看这一年，你都遇见了谁。"
+    "start": 44.302479,
+    "duration": 2.447854,
+    "text": "来看看，今年你都遇见了谁。"
+  },
+  "hunyuan-used": {
+    "start": 46.968333,
+    "duration": 1.9,
+    "text": "再搭一座小城吧。"
+  },
+  "minimax-used": {
+    "start": 49.086333,
+    "duration": 2.457729,
+    "text": "下次，拍个短片吧！"
+  },
+  "grok-used": {
+    "start": 51.762062,
+    "duration": 1.739979,
+    "text": "再问个为什么？"
   }
 }

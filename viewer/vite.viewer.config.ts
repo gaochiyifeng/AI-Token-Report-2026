@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [vue({ template: { transformAssetUrls: false } })],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
+    target: 'es2022', rollupOptions: { output: { inlineDynamicImports: true } },
     outDir: 'viewer-dist', emptyOutDir: true, sourcemap: false,
     lib: { entry: 'src/annual-viewer.ts', formats: ['iife'], name: 'StarletterViewer', fileName: () => 'player.js' }
   }

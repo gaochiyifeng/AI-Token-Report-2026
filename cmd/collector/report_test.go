@@ -22,6 +22,9 @@ func TestLocalReportSelection(t *testing.T) {
 	if r == nil || strings.Contains(string(b), "private-") || strings.Contains(string(b), "kimi") || strings.Contains(string(b), "user-choice") || strings.Contains(string(b), "custom-") {
 		t.Fatal("private details reached the player")
 	}
+	if got := r["firstUse"].(*ai.FirstUse); *got != (ai.FirstUse{Date: "2026-01-01", Time: "22:00:00", Model: "foo", Tokens: 1000}) {
+		t.Fatalf("first event ignored the confirmed model or selected sessions: %+v", got)
+	}
 	totals := r["totals"].(map[string]any)
 	if totals["tokens"] != int64(2335) || totals["requests"] != int64(150) || totals["nightRequests"] != int64(13) || totals["nightDays"] != 1 || r["days"] != 3 {
 		t.Fatalf("wrong totals %s", b)
@@ -33,6 +36,47 @@ func TestLocalReportSelection(t *testing.T) {
 	for _, invalid := range [][]string{nil, {"stale"}, {"private-session", "private-session"}} {
 		if a.report(invalid) != nil {
 			t.Fatal("stale selection accepted")
+		}
+	}
+}
+
+func TestLocalFirstUse(t *testing.T) {
+	const day = "2026-01-01"
+	a := &app{events: map[string][]ai.Event{
+		"first":   {{Client: "codex", At: "2025-12-31T16:00:00.01Z", Model: "gpt-5", Input: 4, CacheRead: 2, CacheWrite: 1, Output: 3, Reasoning: 1}},
+		"tie":     {{Client: "kimi", At: "2026-01-01T00:00:00.01+08:00", Model: "kimi-k2", Input: 5}},
+		"earlier": {{Client: "cline", At: "2025-12-31T16:00:00Z", Model: "unknown", Input: 7}},
+		"later":   {{Client: "codex", At: "2025-12-31T16:00:00.02Z", Model: "gpt-5", Input: 20}},
+		"bucket":  {{Client: "magpie_daily", At: "2025-12-31T16:00:00Z", Model: "gpt-5", Count: 1, Input: 90}},
+		"archive": {{Client: "ccswitch_daily", At: "2026-01-01T16:00:00Z", Model: "gpt-5", Count: 9, Input: 60}},
+		"turn":    {{Client: "grok", At: "2026-01-01T12:10:01Z", Model: "grok-4", Count: 2, Input: 80}},
+		"zero":    {{Client: "codex", At: "2025-12-31T16:00:00Z", Model: "gpt-5"}},
+	}}
+	exact := ai.FirstUse{Date: day, Time: "00:00:00", Model: "gpt-5", Tokens: 10}
+	dateOnly := ai.FirstUse{Date: day}
+	for _, tc := range []struct {
+		selected []string
+		want     ai.FirstUse
+	}{
+		{[]string{"later", "first", "zero"}, exact},
+		{[]string{"first", "tie"}, dateOnly},
+		{[]string{"first", "tie", "earlier"}, ai.FirstUse{Date: day, Time: "00:00:00", Tokens: 7}},
+		{[]string{"bucket", "first"}, dateOnly},
+		{[]string{"first", "bucket"}, dateOnly},
+		{[]string{"turn", "earlier"}, dateOnly},
+		{[]string{"archive"}, ai.FirstUse{Date: "2026-01-02"}},
+		{[]string{"archive", "first"}, exact},
+		{[]string{"first", "archive"}, exact},
+	} {
+		got := a.report(tc.selected)["firstUse"].(*ai.FirstUse)
+		if *got != tc.want {
+			t.Errorf("%v: got %+v, want %+v", tc.selected, got, tc.want)
+		}
+		if tc.want.Time == "" {
+			raw, err := json.Marshal(got)
+			if err != nil || string(raw) != `{"date":"`+tc.want.Date+`"}` {
+				t.Error("date-only first use carried extra fields")
+			}
 		}
 	}
 }

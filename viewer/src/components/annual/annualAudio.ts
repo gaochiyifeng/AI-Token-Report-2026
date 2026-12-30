@@ -8,9 +8,21 @@ function unlock() {
   } catch { return undefined }
 }
 
-const effects = ['gpt', 'claude', 'deepseek', 'glm', 'qwen', 'mimo', 'kimi', 'gemini', 'ernie',
+export const effects = ['gpt', 'claude', 'deepseek', 'glm', 'qwen', 'mimo', 'kimi', 'gemini', 'ernie',
   'orbits', 'moments', 'memory', 'finale']
 
+export const voiceUrl = (name: string) => `/annual-2026/voices/remix1/${name}.mp3`
+
+// Short rests between adjacent speakers should not lift the music between words.
+export function ducking(cues: Cue[]) {
+  const groups: Array<{start: number; end: number}> = []
+  for (const cue of cues) {
+    const prev = groups[groups.length - 1]
+    if (prev && cue.at - prev.end < .62) prev.end = Math.max(prev.end, cue.at + cue.duration)
+    else groups.push({ start: cue.at, end: cue.at + cue.duration })
+  }
+  return groups
+}
 export function soundtrack(initial?: AudioContext, offline = false) {
   let ctx = initial
   let output: GainNode | undefined
@@ -37,7 +49,7 @@ export function soundtrack(initial?: AudioContext, offline = false) {
     const context = ctx
     if (!context) return
     if (!buffers.has(name)) {
-      buffers.set(name, fetch(`/annual-2026/voices/${name}.mp3?v=5`, { signal: controller.signal })
+      buffers.set(name, fetch(voiceUrl(name), { signal: controller.signal })
         .then(response => {
           if (!response.ok) throw new Error('Unavailable annual audio')
           return response.arrayBuffer()
@@ -164,10 +176,10 @@ export function soundtrack(initial?: AudioContext, offline = false) {
       const level = bed.gain
       level.cancelScheduledValues(now)
       level.setTargetAtTime(.28, now, .18)
-      for (const cue of cues) {
-        const after = cue.at + cue.duration - t
+      for (const span of ducking(cues)) {
+        const after = span.end - t
         if (after <= 0) continue
-        level.setTargetAtTime(.12, now + Math.max(0, cue.at - t - .19), .055)
+        level.setTargetAtTime(.073, now + Math.max(0, span.start - t - .19), .055)
         level.setTargetAtTime(.28, now + after, .23)
       }
       const effect = effects.indexOf(id)

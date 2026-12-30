@@ -1,52 +1,67 @@
 {
   "gpt": {
-    "start": 0.17,
-    "duration": 1.885,
-    "text": "这封信，是我写的。"
+    "start": 0.16,
+    "duration": 3.02,
+    "text": "还记得咱俩一起写的第一行代码吗？"
   },
   "claude": {
-    "start": 2.269,
-    "duration": 1.405,
-    "text": "翻开这一页吧。"
+    "start": 3.398,
+    "duration": 3.175771,
+    "text": "对了，上次那个问题，后来解决了吗？"
   },
   "deepseek": {
-    "start": 3.888,
-    "duration": 1.485,
-    "text": "看，大肥鱼来啦！"
+    "start": 6.791771,
+    "duration": 3.489896,
+    "text": "快看，那条大肥鱼又来接你啦！"
   },
   "glm": {
-    "start": 5.587,
-    "duration": 1.56,
-    "text": "星台又亮起来了。"
+    "start": 10.499667,
+    "duration": 3.011938,
+    "text": "等一下，我想到个更简单的办法。"
   },
   "qwen": {
-    "start": 7.361,
-    "duration": 1.44,
-    "text": "跟着这条金线走。"
+    "start": 13.729604,
+    "duration": 3.337063,
+    "text": "你接着想，剩下的我来整理。"
   },
   "mimo": {
-    "start": 9.015,
-    "duration": 1.445,
-    "text": "小船要出发啦！"
+    "start": 17.284667,
+    "duration": 3.42,
+    "text": "坐稳了吗？那咱们出发喽！"
   },
   "kimi": {
-    "start": 10.674,
-    "duration": 1.375,
-    "text": "看，那束光。"
+    "start": 20.922667,
+    "duration": 4.06,
+    "text": "还没睡呀？要不，明天再看吧。"
   },
   "gemini": {
-    "start": 12.263,
-    "duration": 1.82,
-    "text": "看，光有了颜色。"
+    "start": 25.200667,
+    "duration": 2.688687,
+    "text": "你看，换成这个颜色怎么样？"
   },
   "ernie": {
-    "start": 14.297,
+    "start": 28.107354,
     "duration": 1.862,
     "text": "山海之间，见字如面。"
   },
   "moments": {
-    "start": 18.892,
-    "duration": 1.485,
-    "text": "还记得那一天吗？"
+    "start": 32.940271,
+    "duration": 1.895896,
+    "text": "那天，你在忙什么呀？"
+  },
+  "hunyuan": {
+    "start": 37.732167,
+    "duration": 2.856083,
+    "text": "你看，连窗户里的灯都亮了。"
+  },
+  "minimax": {
+    "start": 40.80625,
+    "duration": 3.01225,
+    "text": "要不，咱们把这一段拍下来？"
+  },
+  "grok": {
+    "start": 44.0365,
+    "duration": 1.812646,
+    "text": "那要是反过来想呢？"
   }
 }

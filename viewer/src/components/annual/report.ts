@@ -7,6 +7,7 @@ export interface Daily {
   late: string
 }
 export interface Model {
+  dayTokens?: Record<string, number>
   approximateDays?: boolean
   name: string
   tokens: number
@@ -24,6 +25,7 @@ export interface Family extends Model {
   models: Model[]
 }
 export interface AnnualReport {
+  firstUse?: { date: string; time?: string; model?: string; tokens?: number }
   scope: Scope
   updatedAt: string
   start: string
@@ -51,8 +53,13 @@ export interface Chapter {
   line?: string
 }
 
+// Keep the media paths stable for earlier desktop clients. Only the art moves.
+export function portraitId(id: string) {
+  return id === 'gpt' ? 'hunyuan' : id === 'hunyuan' ? 'gpt' : id
+}
+
 export const cast = new Map([
-  ['GPT', ['gpt', '#fffaf0', '还记得吗？那时，月亮正好落在琴键上。']],
+  ['GPT', ['gpt', '#8adeff', '还记得咱俩一起写的第一行代码吗？']],
   ['Claude', ['claude', '#ffad77', '翻开这本书，每个见过面的日子都有一页。']],
   ['DeepSeek', ['deepseek', '#77bcff', '接住啦！我和大肥鱼一起，把这封信从海底送来了。']],
   ['GLM', ['glm', '#9caeff', '我记下了每一次信号。你看，星台又亮起来了。']],
@@ -60,6 +67,9 @@ export const cast = new Map([
   ['MiMo', ['mimo', '#ffcf7a', '给纸船装上小小的引擎，下一次出发就更快啦。']],
   ['Kimi', ['kimi', '#d1d8e8', '我调好了望远镜。远处的光，今天终于到了。']],
   ['Gemini', ['gemini', '#ffabd7', '让光穿过两枚棱镜，看看我们留下了哪些颜色。']],
+  ['Hunyuan', ['hunyuan', '#fffaf0', '你看，云里的小城，已经亮起了灯。']],
+  ['MiniMax', ['minimax', '#ff927a', '写在纸上的那个念头，后来成了哪一幕？']],
+  ['Grok', ['grok', '#d4e4ff', '好奇心带我们绕过了黑洞，去看更远的地方。']],
   ['ERNIE', ['ernie', '#83e8c0', '我把这一笔留在山海之间，等你来读。']]
 ])
 
@@ -87,7 +97,9 @@ export function chaptersOf(report: AnnualReport): Chapter[] {
       else if (art === 'glm' && family.peakDate) line = `${day(family.peakDate)}，星台收到了这一年最密集的光。`
       else if (art === 'mimo' && family.models.length > 1) line = `你看，小船上装了 ${family.models.length} 种不同的引擎。`
     }
-    chapters.push({ id: art === 'night' ? `ai-${index}` : art, label: family.name, art, color, family, line })
+    const portrait = portraitId(art)
+    chapters.push({ id: art === 'night' ? `ai-${index}` : art, label: family.name,
+      art: ['hunyuan', 'minimax', 'grok'].includes(portrait) ? `cast/${portrait}` : portrait, color, family, line })
   }
   if (families.length) chapters.push(page('orbits', '模型仪表盘', 'night'))
   if (report.daily.length) {

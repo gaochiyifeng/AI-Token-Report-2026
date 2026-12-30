@@ -25,12 +25,17 @@ const ollamaTag = `(:(latest|cloud|` + modelSize + `)(-cloud)?)?`
 
 var platformModel = regexp.MustCompile(`^(` +
 	`grok(-(` + modelVersion + `|[0-9]{4}|build|code|composer|fast|imagine|image|video|quality|mini|multi|agent|non|reasoning|beta|latest|preview)){1,7}` +
+	`|grok(-vision-beta|-2-vision(-(1212|latest))?|-imagine-image-(pro|v2)|-imagine-video-1\.5-lite)?` +
+	`|hy3(-preview)?|hy4-(preview|flash)|hy4\.1-flash` +
+	`|hunyuan(-(lite|standard(-256k)?|pro|code|large(-vision)?|vision|role|translation|functioncall|turbo(s)?(-vision)?|t1(-vision)?|turbos-longtext-128k|2\.0-(thinking|instruct)|3(-preview)?|4(-flash|-preview)?|4\.1-flash)(-latest)?)?` +
+	`|hunyuan-(t1-20250403|t1-vision-20250916|turbos-longtext-128k-20250325)` +
 	`|jev-(` + modelVersion + `|latest|preview)` +
 	`|kimi-for-coding(-highspeed)?` +
 	`|(kimi-)?k[23](\.[0-9]{1,2})?(-(pro|instruct|thinking|turbo|preview|code|highspeed|[0-9]{4})){0,4}` +
 	`|moonshot-v1-(8|32|128)k` +
 	`|glm-` + modelVersion + `v?(-(airx?|flashx?|plus|legal|thinking|vision|` + modelSize + `|[0-9]{4}|128k)){0,4}` +
-	`|minimax-m` + modelVersion + `(-(highspeed|lightning|flash|preview))?` +
+	`|minimax-m` + modelVersion + `(-(highspeed|lightning|flash|preview|pro))?` +
+	`|minimax-(text-01|vl-01|m1-(40k|80k)|h3-(max|image(-highspeed)?))` +
 	`|qwen[1-9](\.[0-9]{1,2})?(-(coder|next|vl|omni|a?[0-9]{1,4}b|instruct|thinking|turbo|max|plus|flash|[0-9]{4})){0,5}` + ollamaTag +
 	`|deepseek-(v|r)` + modelVersion + `(-(flash|pro|vision|exp|distill|llama|qwen|` + modelSize + `|[0-9]{4})){0,5}(:[0-9]{4}|` + ollamaTag + `)` +
 	`|mimo-v` + modelVersion + `(-(pro|flash|omni))?` +
@@ -71,7 +76,7 @@ func ModelFamily(model string) string {
 		return "MiMo"
 	case "ernie":
 		return "ERNIE"
-	case "hy4":
+	case "hy3", "hy4", "hy4.1", "hunyuan":
 		return "Hunyuan"
 	case "grok":
 		return "Grok"

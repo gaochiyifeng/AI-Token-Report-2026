@@ -1,16 +1,20 @@
-# 星海来信 · 2026 数据助手
+# AI Token 年度总结 2026 · 星海来信
 
-把多个 AI 工具的用量汇成一封年度来信。在本机整理记录，看看今年最常用的模型、用量最高的一天，以及哪次凌晨调用留到了最后。
+<img src="cmd/collector/ui/host.png" alt="星海来信" width="72" height="72" align="right">
 
-**[下载 Windows x64 和 macOS 通用版](https://github.com/gaochiyifeng/starletter-2026/releases/latest)**　·　[备用下载与校验](https://ccapis.xyz/annual-2026/download.html)
+**数据助手 2.1** 在本机整理多个 AI 工具的用量，汇成一封年度来信。看看今年最常用的模型、用量最高的一天，以及哪次凌晨调用留到了最后。
+
+**[下载 Windows x64 和 macOS 通用版](https://github.com/gaochiyifeng/AI-Token-Report-2026/releases/latest)**　·　[备用下载与校验](https://ccapis.xyz/annual-2026/download.html)
 
 ## 三步看年报
 
 1. 打开助手，勾选本机软件或拖入多份 CSV。希望同时合并本机日志时，取消勾选「只统计所选 CSV」。
 2. 核对去重、型号和活跃天数。可以按来源或日期筛选，也可以排除不属于自己的记录。
-3. 点击「观看年度报告」。断网可看星空文字版、模型双圆盘、年度高光与横竖年卡预览。在线素材校验完成后可切换动画版。
+3. 点击「观看年度报告」。断网可看星空文字版、模型双圆盘、年度高光，还能保存横竖年卡。在线素材校验完成后可切换动画版，逐页保存带配音和字幕的视频。在片尾点「保存年卡」，可从站娘和 12 位 AI 伙伴中挑选卡面，在横竖版之间切换。换角色不会改变统计。两种本机导出均附带「✦ 星海来信 · ccapis.xyz」水印。
 
-本机使用无需账号、付费额度或模型调用。网站配对上传是可选功能。发行包暂未签名或公证，macOS 版已验证两种架构，尚未完成真机测试。请核对发布页中的 SHA-256 校验值。
+本机使用无需账号、付费额度或模型调用。网站配对上传是可选功能。登录网站可下载无水印年卡和分页视频。发行包暂未签名或公证，macOS 版已验证两种架构，尚未完成真机测试。请核对发布页中的 SHA-256 校验值。
+
+Windows 优先用 WebView2 打开独立窗口，不可用时尝试 Edge 或 Chrome。浏览器后备模式沿用你的浏览器隐私设置。macOS 优先用 Chrome。启动时，助手会根据鼠标所在屏幕的可用空间和显示缩放调整窗口大小，尽量居中并避开任务栏或程序坞。无法打开独立窗口时，会用默认浏览器打开本机页面。
 
 > 反馈问题时，请只提供复现步骤与虚构样本。不要上传原始用量表、密钥、配对码或本机访问网址。
 
@@ -18,7 +22,7 @@
 
 1. 运行助手，使用自动打开的本机网页。地址中有本次会话的随机密钥，请勿分享。扫描和去重在自己的电脑完成。可用范围取决于客户端是否保留用量、文件格式及本机权限。
 2. 预览时请检查跳过项、疑似重复项和自定义模型名。跨来源匹配会核对时间、用量分项及可用标识。即使 Token 数相同，也可能是多次真实调用。证据不足的调用可能重复计入。按北京时间统计 2026 年，推理 Token 已计入输出时不会再加一次。
-3. 播放器脚本和样式内置于助手。查看本机年报时，助手联网从 `https://ccapis.xyz` 获取公开插画、视频和声音，按内置清单校验 SHA-256，素材缓存在进程内存中。网站可以看到普通资源请求的网络信息。加载素材无需配对，也不会随资源请求发送用量。素材不可用时可以先看星空文字版。退出助手会结束内存缓存，浏览器或系统可能留下临时痕迹。
+3. 播放器脚本和样式内置于助手。查看本机年报时，助手联网从 `https://ccapis.xyz` 获取公开插画、视频和声音，按内置清单校验 SHA-256，素材缓存在进程内存中。网站可以看到普通资源请求的网络信息。加载素材无需配对，也不会随资源请求发送用量。素材不可用时可以先看星空文字版。退出助手会结束内存缓存，WebView2 或浏览器可能留下配置和系统临时文件。
 4. 如果需要合并网站记录，请先登录网站，在个人年报里获取配对码。助手不接收网站密码。核对接收账号、选择范围并确认上传后，才会提交用量。每台电脑同时只能保留一份有效上传，修改前请先在原账号删除对应批次，再重新配对。多人共享一台电脑时请先确认归属。
 5. 本机扫描需要读取日志及数据库中的相关记录。上传格式见 `internal/annualimport/types.go`，包括时间、应用、模型、用量、请求与会话等标识的摘要，以及本年度设备摘要。上传前才读取 Windows MachineGuid 或 macOS IOPlatformUUID 生成设备摘要。不会上传原始系统 ID、原始 CSV、聊天正文或本机文件路径。请勿在自定义模型名内填写个人信息。
 6. 用完请点「退出助手」。只关闭标签页可能使本机进程继续运行，进程最长运行 45 分钟。
@@ -63,11 +67,15 @@ go test -count=1 ./...
 
 ### Windows x64 · PowerShell
 
+源码已包含 10 种尺寸的应用图标与 2.1.0 版本资源。`go build` 自动链接 `cmd/collector/rsrc_windows_amd64.syso`。如需换用自己的图标，替换 `branding/starletter.ico` 后运行 `go run ./tools/winres` 重新生成资源。
+
 ```powershell
+go run ./tools/winres -check
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'
 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -H=windowsgui' -o dist/Starletter-2026.exe ./cmd/collector
+go run ./tools/winres -check -exe dist/Starletter-2026.exe
 Get-FileHash -Algorithm SHA256 -LiteralPath dist/Starletter-2026.exe
 ```
 
@@ -84,16 +92,21 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' 
 python3 package_mac.py --go go
 ```
 
-产物为 `dist/Starletter-2026-macOS.zip`。本地构建不包含发行者签名或公证。复现构建时，使用一致的 Go 版本、目标架构和构建参数。
+产物为 `dist/Starletter-2026-macOS.zip`。打包脚本会将 `branding/starletter.icns` 放入应用的 `Contents/Resources` 目录。本地构建不包含发行者签名或公证。复现构建时，使用一致的 Go 版本、目标架构和构建参数。
 
 ## 目录和使用范围
 
 - `cmd/collector` 包含本机界面、扫描入口、预览、素材校验和可选的上传客户端。
-- `viewer` 包含独立播放器源码和依赖锁文件。年卡支持横竖预览，配图和音视频由网站提供。
+- `viewer` 包含独立播放器源码和依赖锁文件。配图和音视频由网站提供，年卡和分页视频在本机生成。视频优先保存为 MP4，部分浏览器使用 WebM。编码支持取决于本机系统和浏览器。
 - `internal/scan` 包含扫描器、CSV 导入、本机去重及使用虚构数据的测试。
 - `internal/annualimport` 包含通信数据结构和模型、来源校验规则。
+- `tools/winres` 用 Go 标准库生成并校验 Windows 图标和版本资源。
 - `THIRD_PARTY_NOTICES.txt` 收录第三方依赖许可及声明，分发二进制时请一并提供。
 
 ## 许可
 
-本仓库自主开发的客户端代码采用 [MIT 许可](LICENSE)。第三方组件沿用各自许可，详见 [第三方声明](THIRD_PARTY_NOTICES.txt)。网站及服务器代码、在线服务、名称和标识、插画、视频、语音与音乐等素材不在本许可范围内。
+本仓库自主开发的客户端代码采用 [MIT 许可](LICENSE)。第三方组件沿用各自许可，详见 [第三方声明](THIRD_PARTY_NOTICES.txt)。
+
+应用图标、头像和品牌标识不属于 MIT 许可范围，包括 `branding/` 下的图标、`cmd/collector/ui/host.png` 和嵌入 `.syso` 的图标。网站及服务器代码、在线服务、名称、插画、视频、语音与音乐等也不在本许可范围内。
+
+如果觉得星海来信好用，欢迎在 [GitHub 上点一颗星 ⭐](https://github.com/gaochiyifeng/AI-Token-Report-2026)。谢谢你的支持！

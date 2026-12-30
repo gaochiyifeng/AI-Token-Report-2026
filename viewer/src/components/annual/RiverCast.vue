@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { short } from './report'
+import { portraitId, short } from './report'
 import { useIllustration } from './illustrations'
 import PaperBoat from './PaperBoat.vue'
 
@@ -26,7 +26,7 @@ const props = defineProps<{
   end?: string
 }>()
 const emit = defineEmits<{ select: [name: string] }>()
-const known = new Set(['GPT', 'Claude', 'Gemini', 'DeepSeek', 'GLM', 'Qwen', 'MiMo', 'Kimi', 'ERNIE'])
+const known = new Set(['GPT', 'Claude', 'Gemini', 'DeepSeek', 'GLM', 'Qwen', 'MiMo', 'Kimi', 'ERNIE', 'Hunyuan', 'MiniMax', 'Grok'])
 const unavailable = ref(new Set<string>())
 const cast = computed(() => {
   // Keep the same arrangement when the ranking metric changes. The most
@@ -121,7 +121,7 @@ const dates = computed(() => {
         :aria-pressed="filter === item.name" @click="emit('select', item.name)">
         <span class="silhouette">
           <img v-if="known.has(item.name) && !unavailable.has(item.name)" alt="" draggable="false"
-            :src="illustration(`cast/${item.name.toLowerCase()}`)" @error="unavailable.add(item.name)" />
+            :src="illustration(`cast/${portraitId(item.name.toLowerCase())}`)" @error="unavailable.add(item.name)" />
           <span v-else aria-hidden="true" class="unknown">✧</span>
         </span>
         <span class="tag">

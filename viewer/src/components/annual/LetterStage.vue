@@ -37,6 +37,23 @@ const highlight = computed(() => {
         <WhaleFlight v-if="art === 'deepseek'" :paused="paused" />
         <div v-else-if="chapter?.id === 'finale'" class="universe"
           :style="{ backgroundImage: `url(${illustration('cast/sky')})` }"></div>
+        <div v-else-if="art.startsWith('cast/')" class="portrait-world frame" :class="chapter?.id"
+          :style="{ '--tint': chapter?.color, '--stars': `url(${illustration('cast/sky')})` }">
+          <div class="halo-ring"></div>
+          <svg viewBox="0 0 800 500" fill="none" aria-hidden="true" class="paths">
+            <g v-if="art === 'cast/hunyuan'" stroke="currentColor" opacity=".6">
+              <path v-for="i in 5" :key="i" :transform="`translate(0 ${i * 7})`" d="M0 420 Q120 264 315 343 C590 459 702 62 800 100"/>
+            </g>
+            <g v-else-if="chapter?.id === 'minimax'" stroke="currentColor" opacity=".7">
+              <path v-for="i in 30" :key="i" :d="`M${i * 27} 368v-${25+20*Math.sin(i*.49)}`" class="meter" :style="{animationDelay: `${i * -.13}s`}" />
+            </g>
+            <g v-else stroke="currentColor" opacity=".56" transform="rotate(-26 500 300)">
+              <ellipse v-for="i in 6" :key="i" cx="500" cy="300" :rx="254 + 15 * i" :ry="50 + 5 * i"/>
+            </g>
+          </svg>
+          <img class="portrait" :src="illustration(art)" alt="" fetchpriority="high" />
+          <i v-for="n in 26" :key="n" class="dust" :style="{ left: `${(n * 37.4) % 99}%`, top: `${(n * 53.1) % 95}%`, animationDelay: `${-.7 * n}s` }">✦</i>
+        </div>
         <div v-else class="frame">
           <div class="plate">
             <img class="illustration" :src="illustration(art)" fetchpriority="high" alt="" />
@@ -180,6 +197,20 @@ const highlight = computed(() => {
   .art-gemini .plate, .art-host .plate { --axis: 80%; }
   .art-kimi .plate { --axis: 72%; }
   .source-light span { font-size: 16px; }
+}
+.portrait-world { isolation:isolate; overflow:hidden; color:var(--tint); background:var(--stars) center / cover; }
+.portrait-world::before { content:'';position:absolute; inset:0; background:radial-gradient(ellipse at 74% 39%,#339bdba8,#10345aab 38%,#090925ec 80%); }
+.portrait-world.minimax::before { background:radial-gradient(ellipse at 78% 46%,#fc764f99,#691838c9 47%,#1c0620ee 90%); }
+.portrait-world.grok::before { background:radial-gradient(ellipse at 70% 40%,#7a8fa4a3,#1c2338ba 33%,#050414f7 84%); }
+.portrait-world .portrait { position:absolute; bottom:-5%; right:2%; height:100%; width:58%; object-fit:contain; object-position:center bottom; filter:drop-shadow(0 0 33px #dedcff3b); }
+.halo-ring { position:absolute; left:71%; top:40%; width:43%; aspect-ratio:1; border:1px solid; border-radius:50%; translate:-50% -50%; opacity:.58; box-shadow:inset 0 0 50px currentColor,0 0 20px currentColor; }
+.paths {position:absolute; inset:0; width:100%; height:100%; }
+.meter { transform-box:fill-box; transform-origin:bottom; stroke-width:3; animation: pulse 1.55s ease-in-out alternate infinite; }
+@keyframes pulse { to {transform:scaleY(2.45)} }
+.dust {position:absolute; font-size:11px; font-style:normal; text-shadow:0 0 10px currentColor; animation:shine 3.4s infinite; }
+@media(max-width:800px), (max-aspect-ratio:1/1) {
+  .portrait-world .portrait { right:0; width:100%; height:97%; object-position:center bottom; bottom:0; }
+  .portrait-world .halo-ring { left:50%; width:74%; }
 }
 @media(prefers-reduced-motion:reduce) {
   .layer *, .source-light::before { animation: none !important; }
